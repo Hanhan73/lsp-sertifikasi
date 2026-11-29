@@ -418,6 +418,11 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
             Route::get('/batch/{batchId}/template', 'downloadTemplate')->name('template');
             Route::post('/batch/{batchId}/preview', 'previewImport')->name('preview');
             Route::post('/batch/{batchId}/confirm', 'confirmImport')->name('confirm');
+            Route::get('/asesi/{asesmen}', 'form')->name('form');
+            Route::post('/asesi/{asesmen}/apl01', 'saveApl01')->name('apl01');
+            Route::post('/asesi/{asesmen}/apl02', 'saveApl02')->name('apl02');
+            Route::post('/asesi/{asesmen}/frak01', 'saveFrAk01')->name('frak01');
+            Route::post('/asesi/{asesmen}/ttd', 'uploadSignature')->name('ttd');
         });
 
     // Alias lama — AJAX detail dari dashboard

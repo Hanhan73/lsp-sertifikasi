@@ -174,8 +174,148 @@ class PraAsesmenMenyusulController extends Controller
     }
 
     // =========================================================================
+    // FORM PER ASESI
+    // =========================================================================
+
+    public function form(Request $request, Asesmen $asesmen)
+    {
+        $this->asesmenMenyusul($asesmen);
+        $asesmen->load(['user', 'tuk', 'schedule', 'aplsatu', 'apldua.jawabans', 'frak01', 'skema.unitKompetensis.elemens']);
+
+        $tab = in_array($request->query('tab'), ['apl01', 'apl02', 'frak01']) ? $request->query('tab') : 'apl01';
+        $terkunci = fn($doc) => $doc && in_array($doc->status, Lsp::STATUS_TERKUNCI);
+
+        return view('admin.pra-asesmen-menyusul.form', [
+            'asesmen'    => $asesmen,
+            'tab'        => $tab,
+            'jawabanMap' => $asesmen->apldua?->jawabans->keyBy('elemen_id') ?? collect(),
+            'lock'       => [
+                'apl01'  => $terkunci($asesmen->aplsatu),
+                'apl02'  => $terkunci($asesmen->apldua),
+                'frak01' => $terkunci($asesmen->frak01),
+            ],
+            'buktiFlags' => Lsp::BUKTI_FLAGS,
+        ]);
+    }
+
+    public function saveApl01(Request $request, Asesmen $asesmen)
+    {
+        $this->asesmenMenyusul($asesmen);
+
+        $v = $request->validate([
+            'nama_lengkap'           => 'required|string|max:255',
+            'nik'                    => 'nullable|digits:16',
+            'tempat_lahir'           => 'nullable|string|max:100',
+            'tanggal_lahir'          => 'required|date',
+            'jenis_kelamin'          => 'required|in:Laki-laki,Perempuan',
+            'alamat_rumah'           => 'nullable|string|max:1000',
+            'kode_pos'               => 'nullable|string|max:10',
+            'hp'                     => 'nullable|string|max:20',
+            'email'                  => 'nullable|email|max:255',
+            'kualifikasi_pendidikan' => 'nullable|string|max:100',
+            'nama_institusi'         => 'nullable|string|max:255',
+            'jabatan'                => 'nullable|string|max:255',
+        ], [
+            'nik.digits'             => 'NIK harus 16 digit.',
+            'tanggal_lahir.required' => 'Tanggal lahir wajib diisi untuk APL-01.',
+        ]);
+
+        $data = array_filter([
+            'full_name'   => $v['nama_lengkap'],
+            'nik'         => $v['nik'] ?? null,
+            'birth_place' => $v['tempat_lahir'] ?? null,
+            'birth_date'  => $v['tanggal_lahir'],
+            'gender'      => $v['jenis_kelamin'] === 'Perempuan' ? 'P' : 'L',
+            'address'     => $v['alamat_rumah'] ?? null,
+            'kode_pos'    => $v['kode_pos'] ?? null,
+            'phone'       => $v['hp'] ?? null,
+            'email'       => $v['email'] ?? null,
+            'education'   => $v['kualifikasi_pendidikan'] ?? null,
+            'institution' => $v['nama_institusi'] ?? null,
+            'jabatan'     => $v['jabatan'] ?? null,
+        ], fn($val) => $val !== null && $val !== '');
+
+        $result = DB::transaction(function () use ($asesmen, $data, $request) {
+            $this->service->updateBiodata($asesmen, $data);
+            return $this->service->fillApl01($asesmen->refresh(), $request->user(), $data);
+        });
+
+        return $this->kembaliKeTab($asesmen, 'apl01', $result, 'APL-01');
+    }
+
+    public function saveApl02(Request $request, Asesmen $asesmen)
+    {
+        $this->asesmenMenyusul($asesmen);
+
+        $request->validate([
+            'jawaban'   => 'required|array',
+            'jawaban.*' => 'required|in:K,BK',
+            'bukti'     => 'nullable|array',
+            'bukti.*'   => 'nullable|string|max:1000',
+        ]);
+
+        $jawaban = [];
+        foreach ($request->input('jawaban') as $elemenId => $value) {
+            $jawaban[(int) $elemenId] = [
+                'jawaban' => $value,
+                'bukti'   => $request->input("bukti.{$elemenId}"),
+            ];
+        }
+
+        $result = $this->service->fillApl02($asesmen, $request->user(), $jawaban);
+
+        return $this->kembaliKeTab($asesmen, 'apl02', $result, 'APL-02');
+    }
+
+    public function saveFrAk01(Request $request, Asesmen $asesmen)
+    {
+        $this->asesmenMenyusul($asesmen);
+
+        $rules = ['bukti_lainnya_keterangan' => 'nullable|string|max:255'];
+        foreach (Lsp::BUKTI_FLAGS as $flag) {
+            $rules[$flag] = 'nullable|boolean';
+        }
+        $request->validate($rules);
+
+        $bukti = [];
+        foreach (Lsp::BUKTI_FLAGS as $flag) {
+            $bukti[$flag] = $request->boolean($flag);
+        }
+
+        $result = $this->service->fillFrAk01($asesmen, $request->user(), $bukti, $request->input('bukti_lainnya_keterangan'));
+
+        return $this->kembaliKeTab($asesmen, 'frak01', $result, 'FR.AK.01');
+    }
+
+    public function uploadSignature(Request $request, Asesmen $asesmen)
+    {
+        $this->asesmenMenyusul($asesmen);
+        $request->validate(['ttd' => 'required|file']);
+
+        $this->service->saveSignature($asesmen, $request->file('ttd'), $request->user());
+
+        return redirect()
+            ->route('admin.pra-asesmen-menyusul.form', [$asesmen, 'tab' => $request->input('tab', 'apl01')])
+            ->with('success', 'Tanda tangan asesi berhasil diunggah dan diterapkan ke dokumen yang belum diverifikasi.');
+    }
+
+    // =========================================================================
     // Helpers
     // =========================================================================
+
+    private function asesmenMenyusul(Asesmen $asesmen): void
+    {
+        abort_unless($asesmen->isPraAsesmenMenyusul(), 404, 'Asesi ini bukan bagian dari batch pra-asesmen menyusul.');
+    }
+
+    private function kembaliKeTab(Asesmen $asesmen, string $tab, $result, string $label)
+    {
+        $redirect = redirect()->route('admin.pra-asesmen-menyusul.form', [$asesmen, 'tab' => $tab]);
+
+        return $result
+            ? $redirect->with('success', "{$label} berhasil disimpan (diisi oleh LSP).")
+            : $redirect->with('error', "{$label} sudah diverifikasi dan tidak dapat diubah.");
+    }
 
     /** Semua asesmen batch; 422 jika batch tidak ada atau bukan "pra-asesmen menyusul". */
     private function batchMenyusul(string $batchId): Collection

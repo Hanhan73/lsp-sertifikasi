@@ -142,6 +142,40 @@ $statusBadge = function ($doc) {
                             </div>
                         </fieldset>
                     </form>
+
+                    @if($apl01 && $apl01->buktiKelengkapan->isNotEmpty())
+                    <hr class="my-4">
+                    <div class="fw-semibold mb-1"><i class="bi bi-folder-check me-1 text-primary"></i>Bukti Kelengkapan Pemohon</div>
+                    <p class="small text-muted mb-2">Default "Tidak Ada". Ubah sesuai berkas yang diterima LSP.</p>
+                    <form action="{{ route('admin.pra-asesmen-menyusul.bukti', $asesmen) }}" method="POST">
+                        @csrf
+                        <fieldset {{ $lock['apl01'] ? 'disabled' : '' }}>
+                            @php $kategoriLabel = ['persyaratan_dasar' => 'Persyaratan Dasar', 'administratif' => 'Administratif']; @endphp
+                            <table class="table table-sm align-middle" style="font-size:.82rem;">
+                                <thead class="table-light"><tr><th>Kategori</th><th>Dokumen</th><th style="width:220px;">Status</th><th>Catatan</th></tr></thead>
+                                <tbody>
+                                    @foreach($apl01->buktiKelengkapan->sortBy('id') as $bukti)
+                                    <tr>
+                                        <td class="text-muted">{{ $kategoriLabel[$bukti->kategori] ?? $bukti->kategori }}</td>
+                                        <td>{{ $bukti->nama_dokumen }}</td>
+                                        <td>
+                                            <select name="status[{{ $bukti->id }}]" class="form-select form-select-sm">
+                                                @foreach(['Ada Memenuhi Syarat', 'Ada Tidak Memenuhi Syarat', 'Tidak Ada'] as $opt)
+                                                <option value="{{ $opt }}" {{ $bukti->status === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td><input name="catatan[{{ $bukti->id }}]" class="form-control form-control-sm" value="{{ $bukti->catatan }}"></td>
+                                    </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                            <div class="text-end">
+                                <button class="btn btn-outline-primary btn-sm"><i class="bi bi-save me-1"></i>Simpan Bukti Kelengkapan</button>
+                            </div>
+                        </fieldset>
+                    </form>
+                    @endif
                 </div>
 
                 {{-- ── APL-02 ── --}}

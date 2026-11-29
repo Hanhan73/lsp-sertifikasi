@@ -180,7 +180,7 @@ class PraAsesmenMenyusulController extends Controller
     public function form(Request $request, Asesmen $asesmen)
     {
         $this->asesmenMenyusul($asesmen);
-        $asesmen->load(['user', 'tuk', 'schedule', 'aplsatu', 'apldua.jawabans', 'frak01', 'skema.unitKompetensis.elemens']);
+        $asesmen->load(['user', 'tuk', 'schedule', 'aplsatu.buktiKelengkapan', 'apldua.jawabans', 'frak01', 'skema.unitKompetensis.elemens']);
 
         $tab = in_array($request->query('tab'), ['apl01', 'apl02', 'frak01']) ? $request->query('tab') : 'apl01';
         $terkunci = fn($doc) => $doc && in_array($doc->status, Lsp::STATUS_TERKUNCI);
@@ -242,6 +242,37 @@ class PraAsesmenMenyusulController extends Controller
         });
 
         return $this->kembaliKeTab($asesmen, 'apl01', $result, 'APL-01');
+    }
+
+    /** Ubah status bukti kelengkapan APL-01 (semua baris sekaligus). */
+    public function saveBukti(Request $request, Asesmen $asesmen)
+    {
+        $this->asesmenMenyusul($asesmen);
+        $apl01 = $asesmen->aplsatu;
+        abort_unless($apl01, 404, 'APL-01 belum dibuat.');
+
+        if (in_array($apl01->status, Lsp::STATUS_TERKUNCI)) {
+            return $this->kembaliKeTab($asesmen, 'apl01', null, 'Bukti kelengkapan APL-01');
+        }
+
+        $request->validate([
+            'status'    => 'required|array',
+            'status.*'  => 'required|in:Ada Memenuhi Syarat,Ada Tidak Memenuhi Syarat,Tidak Ada',
+            'catatan'   => 'nullable|array',
+            'catatan.*' => 'nullable|string|max:500',
+        ]);
+
+        // Hanya bukti milik APL-01 asesi ini yang diproses.
+        foreach ($apl01->buktiKelengkapan()->whereIn('id', array_keys($request->input('status')))->get() as $bukti) {
+            $bukti->update([
+                'status'      => $request->input("status.{$bukti->id}"),
+                'catatan'     => $request->input("catatan.{$bukti->id}"),
+                'verified_by' => $request->user()->id,
+                'verified_at' => now(),
+            ]);
+        }
+
+        return $this->kembaliKeTab($asesmen, 'apl01', true, 'Bukti kelengkapan APL-01');
     }
 
     public function saveApl02(Request $request, Asesmen $asesmen)

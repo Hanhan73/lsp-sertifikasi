@@ -91,6 +91,69 @@ class FormAdminTest extends TestCase
             ->assertSessionHasNoErrors();
     }
 
+    public function test_form_shows_bukti_kelengkapan_after_apl01_saved(): void
+    {
+        $admin = $this->makeAdmin();
+        $a     = $this->makeBatch(1, true)->first();
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.apl01', $a), $this->apl01Payload());
+
+        $this->actingAs($admin)
+            ->get(route('admin.pra-asesmen-menyusul.form', [$a, 'tab' => 'apl01']))
+            ->assertOk()
+            ->assertSee('Bukti Kelengkapan')
+            ->assertSee('Foto Copy KTP');
+    }
+
+    public function test_admin_can_update_bukti_status(): void
+    {
+        $admin = $this->makeAdmin();
+        $a     = $this->makeBatch(1, true)->first();
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.apl01', $a), $this->apl01Payload());
+        $bukti = $a->fresh()->aplsatu->buktiKelengkapan()->orderBy('id')->get();
+
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.bukti', $a), [
+            'status'  => [$bukti[0]->id => 'Ada Memenuhi Syarat', $bukti[1]->id => 'Ada Tidak Memenuhi Syarat'],
+            'catatan' => [$bukti[1]->id => 'Ijazah buram'],
+        ])->assertRedirect(route('admin.pra-asesmen-menyusul.form', [$a, 'tab' => 'apl01']));
+
+        $this->assertSame('Ada Memenuhi Syarat', $bukti[0]->fresh()->status);
+        $this->assertSame('Ada Tidak Memenuhi Syarat', $bukti[1]->fresh()->status);
+        $this->assertSame('Ijazah buram', $bukti[1]->fresh()->catatan);
+        $this->assertSame('Tidak Ada', $bukti[2]->fresh()->status);
+    }
+
+    public function test_bukti_of_other_asesmen_is_ignored(): void
+    {
+        $admin = $this->makeAdmin();
+        $a     = $this->makeBatch(1, true)->first();
+        $lain  = $this->makeBatch(1, true)->first();
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.apl01', $a), $this->apl01Payload());
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.apl01', $lain), $this->apl01Payload(['nik' => '3201010101010009']));
+        $buktiLain = $lain->fresh()->aplsatu->buktiKelengkapan()->first();
+
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.bukti', $a), [
+            'status' => [$buktiLain->id => 'Ada Memenuhi Syarat'],
+        ]);
+
+        $this->assertSame('Tidak Ada', $buktiLain->fresh()->status);
+    }
+
+    public function test_bukti_locked_when_apl01_verified(): void
+    {
+        $admin = $this->makeAdmin();
+        $a     = $this->makeBatch(1, true)->first();
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.apl01', $a), $this->apl01Payload());
+        $apl01 = $a->fresh()->aplsatu;
+        $apl01->update(['status' => 'verified']);
+        $bukti = $apl01->buktiKelengkapan()->first();
+
+        $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.bukti', $a), [
+            'status' => [$bukti->id => 'Ada Memenuhi Syarat'],
+        ])->assertSessionHas('error');
+
+        $this->assertSame('Tidak Ada', $bukti->fresh()->status);
+    }
+
     public function test_save_apl02_stores_answers_and_marks_lsp(): void
     {
         $skema = $this->makeSkemaWithElemens(2);

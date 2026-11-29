@@ -27,15 +27,19 @@ class AdminPraAsesmenController extends Controller
             ->orderBy('created_at')
             ->get();
 
+        // Batch "pra-asesmen menyusul" tetap tampil walau peserta masih 'registered'.
+        $visibleStatus = fn($q) => $q->whereNotIn('status', $excluded)
+            ->orWhere('pra_asesmen_menyusul', true);
+
         $activeBatchIds = Asesmen::where('is_collective', true)
-            ->whereNotIn('status', $excluded)
+            ->where($visibleStatus)
             ->belumUjikom()
             ->distinct()
             ->pluck('collective_batch_id');
 
         $batches = Asesmen::with($relations)
             ->where('is_collective', true)
-            ->whereNotIn('status', $excluded)
+            ->where($visibleStatus)
             ->when(!$showAll, fn($q) => $q->whereIn('collective_batch_id', $activeBatchIds))
             ->orderBy('created_at')
             ->get()

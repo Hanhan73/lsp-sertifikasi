@@ -241,7 +241,9 @@ $totalBatches = $batches->count();
                     @php
                     $first = $members->first();
                     $total = $members->count();
-                    $countWaiting = $members->where('status','data_completed')->count();
+                    $isMenyusul = $members->contains(fn($m) => $m->isPraAsesmenMenyusul());
+                    $countWaiting = $members->filter(fn($m) => $m->status === 'data_completed'
+                    || ($isMenyusul && $m->status === 'registered'))->count();
                     $countStarted  = $members->whereIn('status', ['pra_asesmen_started','scheduled','pra_asesmen_completed','asesmen_started'])->reject->sudah_ujikom->count();
                     $countAssessed = $members->filter->sudah_ujikom->count();
                     $batchStatusKey = $countAssessed === $total ? 'assessed'
@@ -269,6 +271,9 @@ $totalBatches = $batches->count();
                             <div class="flex-grow-1">
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                     <span class="fw-bold">{{ $batchId }}</span>
+                                    @if($isMenyusul)
+                                    <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Pra-asesmen menyusul</span>
+                                    @endif
                                     @if($countWaiting === $total)
                                     <span class="spill spill-waiting"><i class="bi bi-hourglass-split"></i> Menunggu
                                         Dimulai</span>

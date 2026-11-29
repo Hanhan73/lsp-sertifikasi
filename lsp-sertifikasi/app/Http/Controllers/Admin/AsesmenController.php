@@ -150,7 +150,16 @@ class AsesmenController extends Controller
         $firstBatch = $asesmens->first();
         $skemas     = Skema::orderBy('name')->get(); // ← baru: untuk dropdown ganti skema
 
-        $allDataCompleted = $asesmens->every(fn($a) => $a->status === 'data_completed');
+        $praMenyusul = $asesmens->contains(fn($a) => $a->isPraAsesmenMenyusul());
+
+        // Batch menyusul boleh dimulai walau biodata belum lengkap.
+        $allDataCompleted = $praMenyusul
+            ? $asesmens->every(fn($a) => in_array($a->status, ['registered', 'data_completed']))
+            : $asesmens->every(fn($a) => $a->status === 'data_completed');
+
+        $dokumenMenyusul = $praMenyusul
+            ? $asesmens->mapWithKeys(fn($a) => [$a->id => $a->statusDokumenMenyusul()])
+            : collect();
         $asesmenStarted   = $asesmens->contains(
             fn($a) => !in_array($a->status, ['registered', 'data_completed'])
         );
@@ -207,8 +216,32 @@ class AsesmenController extends Controller
             'schedules',
             'mandiriDalamBatch',
             'skUjikom',
-            'pesertaKompeten'
+            'pesertaKompeten',
+            'praMenyusul',
+            'dokumenMenyusul'
         ));
+    }
+
+    /**
+     * Aktifkan / nonaktifkan "pra-asesmen menyusul" untuk seluruh batch.
+     */
+    public function togglePraAsesmenMenyusul(Request $request, string $batchId)
+    {
+        $request->validate(['value' => 'required|boolean']);
+
+        $value = $request->boolean('value');
+        $count = Asesmen::setPraAsesmenMenyusulForBatch($batchId, $value);
+        abort_if($count === 0, 404, 'Batch tidak ditemukan.');
+
+        \Log::info('[PRA-ASESMEN-MENYUSUL] Toggle batch', [
+            'batch_id' => $batchId,
+            'value'    => $value,
+            'admin_id' => auth()->id(),
+        ]);
+
+        return back()->with('success', $value
+            ? "Pra-asesmen menyusul diaktifkan untuk {$count} peserta."
+            : "Pra-asesmen menyusul dinonaktifkan untuk {$count} peserta.");
     }
 
     public function mandiriPerTuk(int $tukId)

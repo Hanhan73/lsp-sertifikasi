@@ -384,6 +384,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
         Route::get('/batch/{batchId}/export',      [AsesmenController::class, 'exportBatchBiodata'])->name('batch.export');
         Route::patch('/batch/{batchId}/rename',    [AsesmenController::class, 'renameBatch'])->name('batch.rename');
         Route::patch('/batch/{batchId}/change-skema', [AsesmenController::class, 'changeBatchSkema'])->name('batch.change-skema');
+        Route::patch('/batch/{batchId}/pra-asesmen-menyusul', [AsesmenController::class, 'togglePraAsesmenMenyusul'])->name('batch.toggle-menyusul');
         Route::get('/export', [AsesmenController::class, 'exportAllBiodata'])->name('export');
         Route::get('/{asesmen}',                   [AsesmenController::class, 'show'])->name('show');
         Route::get('/{asesmen}/detail',            [AsesmenController::class, 'detail'])->name('detail');

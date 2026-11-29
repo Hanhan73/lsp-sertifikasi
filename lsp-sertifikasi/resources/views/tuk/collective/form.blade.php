@@ -145,6 +145,22 @@
                         @enderror
                     </div>
 
+                    <!-- Pra-asesmen menyusul -->
+                    <div class="mb-4">
+                        <div class="form-check border rounded p-3 ps-5 bg-light">
+                            <input class="form-check-input" type="checkbox" name="pra_asesmen_menyusul" value="1"
+                                id="pra-asesmen-menyusul" {{ old('pra_asesmen_menyusul') ? 'checked' : '' }}>
+                            <label class="form-check-label fw-semibold" for="pra-asesmen-menyusul">
+                                <i class="bi bi-hourglass-split text-warning me-1"></i>
+                                Pra-asesmen diisi menyusul oleh LSP
+                            </label>
+                            <p class="text-muted small mb-0">
+                                Peserta bisa langsung asesmen tanpa mengisi biodata, APL-01, APL-02, dan FR.AK.01.
+                                Dokumen dilengkapi oleh LSP setelah asesmen.
+                            </p>
+                        </div>
+                    </div>
+
                     <hr>
 
                     <!-- Participants List -->

@@ -156,6 +156,9 @@
                         @if($isToday)<span class="badge bg-info ms-1 fs-6">Hari Ini</span>
                         @elseif($isPast)<span class="badge bg-secondary ms-1 fs-6">Selesai</span>
                         @else<span class="badge bg-success ms-1 fs-6">Akan Datang</span>@endif
+                        @if($schedule->asesmens->contains(fn($a) => $a->isPraAsesmenMenyusul()))
+                        <span class="badge bg-warning text-dark ms-1 fs-6"><i class="bi bi-hourglass-split me-1"></i>Pra-asesmen menyusul</span>
+                        @endif
                     </h5>
                     <div class="text-muted small mb-1">
                         <i class="bi bi-clock me-1"></i>{{ $schedule->start_time }} – {{ $schedule->end_time }}

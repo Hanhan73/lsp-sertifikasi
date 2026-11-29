@@ -115,7 +115,10 @@ class TukController extends Controller
             'payment_phases'       => 'required|in:single,two_phase',
             'preferred_date'       => 'required|date|after:today',
             'training_flag'        => 'required|boolean',
+            'pra_asesmen_menyusul' => 'nullable|boolean',
         ]);
+
+        $praAsesmenMenyusul = $request->boolean('pra_asesmen_menyusul');
 
         Log::info('Collective Reg - validasi OK, mulai DB transaction');
 
@@ -155,6 +158,7 @@ class TukController extends Controller
                                 'full_name'              => $name,
                                 'preferred_date'         => $request->preferred_date,
                                 'training_flag'          => $request->training_flag,
+                                'pra_asesmen_menyusul'   => $praAsesmenMenyusul,
                                 'registration_date'      => now(),
                                 'status'                 => 'registered',
                                 'registered_by'          => auth()->id(),
@@ -197,6 +201,7 @@ class TukController extends Controller
                     'full_name'              => $name,
                     'preferred_date'         => $request->preferred_date,
                     'training_flag'          => $request->training_flag,
+                    'pra_asesmen_menyusul'   => $praAsesmenMenyusul,
                     'registration_date'      => now(),
                     'status'                 => 'registered',
                     'registered_by'          => auth()->id(),
@@ -1067,6 +1072,7 @@ class TukController extends Controller
                 'full_name'              => $name,
                 'preferred_date'         => $existingBatch->preferred_date,
                 'training_flag'          => $existingBatch->training_flag,
+                'pra_asesmen_menyusul'   => $existingBatch->pra_asesmen_menyusul,
                 'registration_date'      => now(),
                 'status'                 => 'registered',
                 'registered_by'          => auth()->id(),

@@ -24,6 +24,9 @@
                     @if($schedule->isApproved())
                     <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Disetujui</span>
                     @endif
+                    @if($schedule->asesmens->contains(fn($a) => $a->isPraAsesmenMenyusul()))
+                    <span class="badge bg-warning text-dark" title="Dokumen pra-asesmen dilengkapi LSP setelah asesmen"><i class="bi bi-hourglass-split me-1"></i>Pra-asesmen menyusul</span>
+                    @endif
                 </div>
                 <h4 class="fw-bold mb-1">{{ $schedule->skema->name ?? '-' }}</h4>
                 <div class="text-muted small d-flex flex-wrap gap-3">

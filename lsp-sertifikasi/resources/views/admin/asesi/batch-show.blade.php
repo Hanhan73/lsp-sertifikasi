@@ -34,8 +34,23 @@
         <div class="card border-0 shadow-sm mb-4">
             <div
                 class="card-header bg-white fw-semibold border-bottom d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-info-circle me-2 text-primary"></i>Informasi Batch</span>
+                <span>
+                    <i class="bi bi-info-circle me-2 text-primary"></i>Informasi Batch
+                    @if($praMenyusul)
+                    <span class="badge bg-warning text-dark ms-2"><i class="bi bi-hourglass-split me-1"></i>Pra-asesmen menyusul</span>
+                    @endif
+                </span>
                 <div class="d-flex gap-2">
+                    <form action="{{ route('admin.asesi.batch.toggle-menyusul', $batchId) }}" method="POST"
+                        onsubmit="return confirm('{{ $praMenyusul ? 'Nonaktifkan' : 'Aktifkan' }} pra-asesmen menyusul untuk seluruh peserta batch ini?')">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="value" value="{{ $praMenyusul ? 0 : 1 }}">
+                        <button type="submit" class="btn btn-sm {{ $praMenyusul ? 'btn-warning' : 'btn-outline-warning' }}">
+                            <i class="bi bi-hourglass-split me-1"></i>
+                            {{ $praMenyusul ? 'Nonaktifkan Menyusul' : 'Pra-asesmen Menyusul' }}
+                        </button>
+                    </form>
                     <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
                         data-bs-target="#changeSkemaModal">
                         <i class="bi bi-arrow-left-right me-1"></i> Ganti Skema
@@ -241,6 +256,58 @@
                             </button>
                         </div>
                     </form>
+                </div>
+            </div>
+            @endif
+
+            {{-- Dokumen menyusul (batch pra-asesmen menyusul) --}}
+            @if($praMenyusul)
+            @php
+            $belumLengkap = $dokumenMenyusul->filter(fn($s) => in_array(false, $s, true))->count();
+            @endphp
+            <div class="card border-0 shadow-sm mb-3 border-start border-warning border-4">
+                <div class="card-header bg-white fw-semibold border-bottom">
+                    <i class="bi bi-hourglass-split me-2 text-warning"></i>Dokumen menyusul
+                </div>
+                <div class="card-body">
+                    <p class="small mb-2">
+                        <strong>{{ $belumLengkap }}</strong> dari <strong>{{ $dokumenMenyusul->count() }}</strong>
+                        peserta belum lengkap (APL-01, APL-02, FR.AK.01).
+                    </p>
+                    @if(Route::has('admin.pra-asesmen-menyusul.template'))
+                    <a href="#impor-dokumen-menyusul" class="btn btn-sm btn-warning w-100 mb-2">
+                        <i class="bi bi-file-earmark-arrow-up me-1"></i>Lengkapi Dokumen Pra-Asesmen (Excel)
+                    </a>
+                    @endif
+                    <div class="table-responsive" style="max-height:320px;">
+                        <table class="table table-sm align-middle mb-0" style="font-size:.78rem;">
+                            <thead class="table-light">
+                                <tr><th>Nama</th><th class="text-center">APL-01</th><th class="text-center">APL-02</th><th class="text-center">AK.01</th><th></th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach($asesmens as $a)
+                                @php $st = $dokumenMenyusul[$a->id] ?? []; @endphp
+                                <tr>
+                                    <td>{{ $a->full_name }}</td>
+                                    @foreach(['apl01', 'apl02', 'frak01'] as $k)
+                                    <td class="text-center">
+                                        @if($st[$k] ?? false)
+                                        <i class="bi bi-check-circle-fill text-success"></i>
+                                        @else
+                                        <i class="bi bi-dash-circle text-muted"></i>
+                                        @endif
+                                    </td>
+                                    @endforeach
+                                    <td class="text-end">
+                                        @if(Route::has('admin.pra-asesmen-menyusul.form'))
+                                        <a href="{{ route('admin.pra-asesmen-menyusul.form', $a) }}" class="btn btn-xs btn-outline-primary" style="font-size:.7rem;padding:1px 6px;">Isi Dokumen</a>
+                                        @endif
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
             @endif

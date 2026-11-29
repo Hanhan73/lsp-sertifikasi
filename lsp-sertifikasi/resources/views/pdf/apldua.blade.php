@@ -290,6 +290,7 @@
                 @if($apldua->ttd_asesi)
                 <img src="{{ $apldua->ttd_asesi_image }}" class="sig-img" alt="TTD Asesi">
                 @endif
+                @include('pdf.partials.diisi-lsp', ['doc' => $apldua, 'adaTtd' => (bool) $apldua->ttd_asesi])
             </div>
             <div class="sig-date">
                 {{ $apldua->tanggal_ttd_asesi?->translatedFormat('d-m-Y') ?? '' }}

@@ -504,6 +504,7 @@
                         @if($aplsatu->ttd_pemohon)
                         <img class="sig-img" src="{{ $aplsatu->ttd_pemohon_image }}" alt="TTD Pemohon">
                         @endif
+                        @include('pdf.partials.diisi-lsp', ['doc' => $aplsatu, 'adaTtd' => (bool) $aplsatu->ttd_pemohon])
                     </div>
                     <div class="sig-date">
                         {{ $aplsatu->tanggal_ttd_pemohon

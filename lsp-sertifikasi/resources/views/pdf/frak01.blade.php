@@ -371,6 +371,7 @@
                         @if($frak01->ttd_asesi)
                         <img src="{{ $frak01->ttd_asesi_image }}" class="sig-img-overlay" alt="TTD Asesi">
                         @endif
+                        @include('pdf.partials.diisi-lsp', ['doc' => $frak01, 'adaTtd' => (bool) $frak01->ttd_asesi])
                         <span class="sig-name-below">{{ $frak01->nama_asesi ?? $asesmen->full_name ?? '' }}</span>
                     </span>
                     <span class="sig-label">Tanggal :&nbsp;</span>

@@ -204,7 +204,7 @@ class PraAsesmenMenyusulController extends Controller
 
         $v = $request->validate([
             'nama_lengkap'           => 'required|string|max:255',
-            'nik'                    => 'nullable|digits:16',
+            'nik'                    => ['nullable', 'digits:16', \Illuminate\Validation\Rule::unique('asesmens', 'nik')->ignore($asesmen->id)],
             'tempat_lahir'           => 'nullable|string|max:100',
             'tanggal_lahir'          => 'required|date',
             'jenis_kelamin'          => 'required|in:Laki-laki,Perempuan',
@@ -217,6 +217,7 @@ class PraAsesmenMenyusulController extends Controller
             'jabatan'                => 'nullable|string|max:255',
         ], [
             'nik.digits'             => 'NIK harus 16 digit.',
+            'nik.unique'             => 'NIK sudah dipakai asesi lain.',
             'tanggal_lahir.required' => 'Tanggal lahir wajib diisi untuk APL-01.',
         ]);
 
@@ -341,7 +342,7 @@ class PraAsesmenMenyusulController extends Controller
         $headers = array_map(fn($h) => strtolower(trim((string) $h)), array_shift($raw) ?? []);
         $parser  = new PraAsesmenMenyusulRowParser();
 
-        return collect($raw)
+        $rows = collect($raw)
             ->map(fn($cells, $i) => ['baris' => $i + 2, 'cells' => $cells])
             ->filter(fn($r) => collect($r['cells'])->filter(fn($v) => $v !== null && trim((string) $v) !== '')->isNotEmpty())
             ->map(function ($r) use ($headers, $parser, $batchIds) {
@@ -352,6 +353,35 @@ class PraAsesmenMenyusulController extends Controller
                 return ['baris' => $r['baris']] + $parser->parse($assoc, $batchIds);
             })
             ->values();
+
+        return $this->tandaiNikBentrok($rows);
+    }
+
+    /**
+     * asesmens.nik UNIQUE: NIK yang dobel di file atau sudah dipakai asesi lain
+     * dijadikan error baris — supaya tidak menggagalkan satu chunk transaksi.
+     */
+    private function tandaiNikBentrok(Collection $rows): Collection
+    {
+        $nikRows = $rows->filter(fn($r) => isset($r['data']['nik']) && $r['asesmen_id']);
+        $dobel   = $nikRows->countBy(fn($r) => $r['data']['nik'])->filter(fn($n) => $n > 1)->keys();
+
+        $dipakai = Asesmen::whereIn('nik', $nikRows->pluck('data.nik')->unique())
+            ->get(['id', 'nik'])
+            ->groupBy('nik');
+
+        return $rows->map(function ($r) use ($dobel, $dipakai) {
+            $nik = $r['data']['nik'] ?? null;
+            if (!$nik || !$r['asesmen_id']) {
+                return $r;
+            }
+            if ($dobel->contains($nik)) {
+                $r['errors'][] = "NIK {$nik} muncul lebih dari sekali di file.";
+            } elseif (($dipakai[$nik] ?? collect())->contains(fn($a) => $a->id !== $r['asesmen_id'])) {
+                $r['errors'][] = "NIK {$nik} sudah dipakai asesi lain.";
+            }
+            return $r;
+        });
     }
 
     private function semuaTerkunci(Asesmen $a): bool

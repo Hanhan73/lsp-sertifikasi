@@ -87,6 +87,38 @@ class ImporTest extends TestCase
         Storage::disk('private')->assertDirectoryEmpty('tmp/pra-asesmen-menyusul');
     }
 
+    public function test_duplicate_nik_rows_are_errors_and_others_still_processed(): void
+    {
+        Storage::fake('private');
+        $admin   = $this->makeAdmin();
+        $batch   = $this->makeBatch(4, true);
+        $batchId = $batch->first()->collective_batch_id;
+        $this->makeBatch(1, false)->first()->update(['nik' => '3201010101019999']);
+
+        $file = $this->xlsx([
+            ['asesmen_id' => $batch[0]->id, 'nik' => '3201010101019999', 'tanggal_lahir' => '01/01/1990'], // dipakai asesi lain
+            ['asesmen_id' => $batch[1]->id, 'nik' => '3201010101010005', 'tanggal_lahir' => '01/01/1990'], // dobel di file
+            ['asesmen_id' => $batch[2]->id, 'nik' => '3201010101010005', 'tanggal_lahir' => '01/01/1990'], // dobel di file
+            ['asesmen_id' => $batch[3]->id, 'nik' => '3201010101010006', 'tanggal_lahir' => '01/01/1990'], // valid
+        ]);
+
+        $preview = $this->actingAs($admin)
+            ->post(route('admin.pra-asesmen-menyusul.preview', $batchId), ['file' => $file])
+            ->assertOk()
+            ->assertSee('sudah dipakai');
+
+        $this->actingAs($admin)
+            ->post(route('admin.pra-asesmen-menyusul.confirm', $batchId), ['token' => $preview->viewData('token')])
+            ->assertRedirect(route('admin.asesi.batch.show', $batchId));
+
+        $this->assertSame('3201010101010006', $batch[3]->fresh()->nik);
+        $this->assertNotNull($batch[3]->fresh()->apldua);
+        foreach ([0, 1, 2] as $i) {
+            $this->assertNull($batch[$i]->fresh()->nik);
+            $this->assertNull($batch[$i]->fresh()->apldua);
+        }
+    }
+
     public function test_import_rejected_for_unflagged_batch(): void
     {
         $batch = $this->makeBatch(1, false);

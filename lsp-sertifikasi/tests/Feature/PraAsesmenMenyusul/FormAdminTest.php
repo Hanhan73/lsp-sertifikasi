@@ -69,6 +69,28 @@ class FormAdminTest extends TestCase
         $this->assertNull($a->fresh()->aplsatu);
     }
 
+    public function test_save_apl01_rejects_nik_used_by_other_asesmen(): void
+    {
+        $this->makeBatch(1, false)->first()->update(['nik' => '3201010101019999']);
+        $a = $this->makeBatch(1, true)->first();
+
+        $this->actingAs($this->makeAdmin())
+            ->post(route('admin.pra-asesmen-menyusul.apl01', $a), $this->apl01Payload(['nik' => '3201010101019999']))
+            ->assertSessionHasErrors('nik');
+
+        $this->assertNull($a->fresh()->nik);
+    }
+
+    public function test_save_apl01_allows_own_existing_nik(): void
+    {
+        $a = $this->makeBatch(1, true)->first();
+        $a->update(['nik' => '3201010101010001']);
+
+        $this->actingAs($this->makeAdmin())
+            ->post(route('admin.pra-asesmen-menyusul.apl01', $a), $this->apl01Payload(['nik' => '3201010101010001']))
+            ->assertSessionHasNoErrors();
+    }
+
     public function test_save_apl02_stores_answers_and_marks_lsp(): void
     {
         $skema = $this->makeSkemaWithElemens(2);

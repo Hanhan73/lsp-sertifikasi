@@ -328,6 +328,18 @@ public function resolveInstitutionName(): ?string
     {
         return $this->hasOne(BeritaAcara::class);
     }
+
+    /**
+     * Semua asesi di jadwal ini siap diasesmen (lihat Asesmen::isSiapAsesmen()).
+     * Jadwal tanpa asesi dianggap belum siap.
+     */
+    public function isPraAsesmenSiap(): bool
+    {
+        $this->loadMissing(['asesmens.apldua', 'asesmens.frak01']);
+
+        return $this->asesmens->isNotEmpty()
+            && $this->asesmens->every(fn(Asesmen $a) => $a->isSiapAsesmen());
+    }
  
     /**
      * Satu schedule hanya punya satu konfigurasi distribusi soal teori.

@@ -16,9 +16,11 @@ class AplDua extends Model
         'ttd_asesor', 'nama_ttd_asesor', 'tanggal_ttd_asesor',
         'rekomendasi_asesor', 'catatan_asesor',
         'submitted_at', 'verified_at', 'verified_by', 'gdrive_ujikom',
+        'diisi_oleh_lsp', 'diisi_oleh',
     ];
 
     protected $casts = [
+        'diisi_oleh_lsp'     => 'boolean',
         'tanggal_ttd_asesi'  => 'datetime',
         'tanggal_ttd_asesor' => 'datetime',
         'submitted_at'       => 'datetime',
@@ -29,6 +31,7 @@ class AplDua extends Model
     public function asesmen()   { return $this->belongsTo(Asesmen::class); }
     public function verifier()  { return $this->belongsTo(User::class, 'verified_by'); }
     public function jawabans()  { return $this->hasMany(AplDuaJawaban::class, 'apl_02_id'); }
+    public function pengisi()   { return $this->belongsTo(User::class, 'diisi_oleh'); }
 
     // ── Accessors ──
     public function getStatusLabelAttribute(): string

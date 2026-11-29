@@ -28,6 +28,8 @@ class AplSatu extends Model
         'status', 'submitted_at', 'verified_at', 'verified_by',
         // Rejection notes
         'rejection_notes',
+        // Jejak pengisian oleh LSP (pra-asesmen menyusul)
+        'diisi_oleh_lsp', 'diisi_oleh',
     ];
 
     protected $casts = [
@@ -36,9 +38,15 @@ class AplSatu extends Model
         'tanggal_ttd_admin'    => 'datetime',
         'submitted_at'         => 'datetime',
         'verified_at'          => 'datetime',
+        'diisi_oleh_lsp'       => 'boolean',
     ];
 
     // ── Relations ──
+    public function pengisi()
+    {
+        return $this->belongsTo(User::class, 'diisi_oleh');
+    }
+
     public function asesmen()
     {
         return $this->belongsTo(Asesmen::class);

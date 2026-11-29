@@ -55,6 +55,7 @@ class Asesmen extends Model
         'registered_by',
         'is_collective',
         'collective_batch_id',
+        'pra_asesmen_menyusul',
         'payment_phases',
         'phase_1_percentage',
         'phase_2_percentage',
@@ -96,6 +97,7 @@ class Asesmen extends Model
         'phase_1_percentage'   => 'decimal:2',
         'phase_2_percentage'   => 'decimal:2',
         'is_collective'        => 'boolean',
+        'pra_asesmen_menyusul' => 'boolean',
         'collective_paid_by_tuk' => 'boolean',
         'skip_payment'         => 'boolean',
         'tuk_verified_at'      => 'date:d-m-Y',
@@ -300,6 +302,50 @@ class Asesmen extends Model
     public function isAssignedToTuk(): bool
     {
         return !is_null($this->assigned_tuk_id);
+    }
+
+    // =========================================================================
+    // Pra-asesmen menyusul
+    // =========================================================================
+
+    /** Status dokumen APL-02 / FR.AK.01 yang dianggap cukup untuk mulai asesmen. */
+    public const STATUS_DOKUMEN_SIAP = ['verified', 'approved', 'submitted'];
+
+    public function isPraAsesmenMenyusul(): bool
+    {
+        return (bool) $this->pra_asesmen_menyusul;
+    }
+
+    /**
+     * Satu-satunya aturan "asesi siap diasesmen" — dipakai semua gerbang
+     * (mulai asesmen, hasil penilaian, berita acara).
+     */
+    public function isSiapAsesmen(): bool
+    {
+        if ($this->isPraAsesmenMenyusul()) {
+            return true;
+        }
+
+        return $this->apldua && in_array($this->apldua->status, self::STATUS_DOKUMEN_SIAP)
+            && $this->frak01 && in_array($this->frak01->status, self::STATUS_DOKUMEN_SIAP);
+    }
+
+    public static function setPraAsesmenMenyusulForBatch(string $batchId, bool $value): int
+    {
+        return static::where('collective_batch_id', $batchId)
+            ->update(['pra_asesmen_menyusul' => $value]);
+    }
+
+    /** @return array{apl01: bool, apl02: bool, frak01: bool} */
+    public function statusDokumenMenyusul(): array
+    {
+        $ada = fn($doc) => $doc !== null && $doc->status !== 'draft';
+
+        return [
+            'apl01'  => $ada($this->aplsatu),
+            'apl02'  => $ada($this->apldua),
+            'frak01' => $ada($this->frak01),
+        ];
     }
 
     // =========================================================================

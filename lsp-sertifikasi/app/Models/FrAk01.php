@@ -46,6 +46,9 @@ class FrAk01 extends Model
         'rejection_notes',
         'returned_at',
         'returned_by',
+        // Jejak pengisian oleh LSP (pra-asesmen menyusul)
+        'diisi_oleh_lsp',
+        'diisi_oleh',
     ];
 
     protected $casts = [
@@ -62,9 +65,15 @@ class FrAk01 extends Model
         'submitted_at'                   => 'datetime',
         'verified_at'                    => 'datetime',
         'returned_at'                    => 'datetime',
+        'diisi_oleh_lsp'                 => 'boolean',
     ];
 
     // ── Relations ──
+    public function pengisi()
+    {
+        return $this->belongsTo(User::class, 'diisi_oleh');
+    }
+
     public function asesmen()
     {
         return $this->belongsTo(Asesmen::class);

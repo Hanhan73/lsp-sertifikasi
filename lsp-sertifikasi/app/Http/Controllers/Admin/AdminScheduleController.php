@@ -39,16 +39,25 @@ class AdminScheduleController extends Controller
     {
         return Asesmen::with(['user', 'tuk', 'skema', 'aplsatu', 'apldua', 'frak01'])
             ->whereNull('schedule_id')
-            ->whereHas('aplsatu', function ($q) {
-                $q->where('status', 'verified');
-            })
-            ->whereHas('apldua', function ($q) {
-                $q->whereNotIn('status', ['draft'])
-                    ->whereNotNull('submitted_at');
-            })
-            ->whereHas('frak01', function ($q) {
-                $q->whereNotIn('status', ['draft'])
-                    ->whereNotNull('submitted_at');
+            ->where(function ($q) {
+                $q->where(function ($q) {
+                    $q->whereHas('aplsatu', function ($q) {
+                        $q->where('status', 'verified');
+                    })
+                    ->whereHas('apldua', function ($q) {
+                        $q->whereNotIn('status', ['draft'])
+                            ->whereNotNull('submitted_at');
+                    })
+                    ->whereHas('frak01', function ($q) {
+                        $q->whereNotIn('status', ['draft'])
+                            ->whereNotNull('submitted_at');
+                    });
+                })
+                // Batch "pra-asesmen menyusul": cukup sudah dimulai admin, dokumen menyusul.
+                ->orWhere(function ($q) {
+                    $q->where('pra_asesmen_menyusul', true)
+                        ->whereNotIn('status', ['registered', 'data_completed']);
+                });
             });
     }
 
@@ -155,7 +164,7 @@ class AdminScheduleController extends Controller
         if ($asesmens->count() !== count($request->asesmen_ids)) {
             return redirect()->back()
                 ->withInput()
-                ->with('error', 'Beberapa asesi tidak memenuhi syarat penjadwalan (APL-01 harus terverifikasi, APL-02 dan FR.AK.01 harus sudah disubmit).');
+                ->with('error', 'Beberapa asesi tidak memenuhi syarat penjadwalan (APL-01 harus terverifikasi, APL-02 dan FR.AK.01 harus sudah disubmit, atau batch pra-asesmen menyusul yang sudah dimulai).');
         }
 
         $skemaIds = $asesmens->pluck('skema_id')->unique();

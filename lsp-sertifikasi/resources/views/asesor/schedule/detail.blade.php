@@ -281,8 +281,7 @@ if ($soal->whereNotNull('submitted_at')->count() > 0) $teoriSubmit++;
 
                     @if($schedule->assessment_start && $asesmen->status === 'scheduled')
                     @php
-                    $bisaMulaiSingle = $asesmen->frak01 && in_array($asesmen->frak01->status, ['verified','approved','submitted'])
-                    && $asesmen->apldua && in_array($asesmen->apldua->status, ['verified','approved','submitted']);
+                    $bisaMulaiSingle = $asesmen->isSiapAsesmen();
                     @endphp
                     <button type="button" class="btn btn-sm btn-warning flex-shrink-0"
                         {{ !$bisaMulaiSingle ? 'disabled' : '' }}

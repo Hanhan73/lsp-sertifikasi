@@ -99,10 +99,8 @@ class AsesorController extends Controller
 
         // Hitung apakah asesmen sudah bisa dimulai (ada asesi yang sudah verified apl02 & frak01)
         $canStartAsesmen = $this->canStartAsesmen($schedule);
-        $apl02Ak01Ready = $schedule->asesmens->contains(function ($a) {
-            return $a->apldua && in_array($a->apldua->status, ['verified', 'approved'])
-                && $a->frak01 && in_array($a->frak01->status, ['verified', 'approved', 'submitted']);
-        });
+        // Sama dengan gerbang di HasilPenilaianController (Asesmen::isSiapAsesmen).
+        $apl02Ak01Ready = $schedule->isPraAsesmenSiap();
 
         return view('asesor.schedule.detail', compact('schedule', 'asesor', 'rekomendasiMap', 'canStartAsesmen', 'apl02Ak01Ready'));
     }
@@ -113,14 +111,7 @@ class AsesorController extends Controller
      */
     private function canStartAsesmen(Schedule $schedule): bool
     {
-        foreach ($schedule->asesmens as $asesmen) {
-            $frak01Ready = $asesmen->frak01 && in_array($asesmen->frak01->status, ['verified', 'approved', 'submitted']);
-            $apl02Ready  = $asesmen->apldua && in_array($asesmen->apldua->status, ['verified', 'approved', 'submitted']);
-            if ($frak01Ready && $apl02Ready) {
-                return true;
-            }
-        }
-        return false;
+        return $schedule->asesmens->contains(fn($asesmen) => $asesmen->isSiapAsesmen());
     }
 
     /**
@@ -145,10 +136,7 @@ class AsesorController extends Controller
 
         $started = 0;
         foreach ($schedule->asesmens as $asesmen) {
-            $frak01Ready = $asesmen->frak01 && in_array($asesmen->frak01->status, ['verified', 'approved', 'submitted']);
-            $apl02Ready  = $asesmen->apldua && in_array($asesmen->apldua->status, ['verified', 'approved', 'submitted']);
-
-            if ($frak01Ready && $apl02Ready && $asesmen->status !== 'assessed') {
+            if ($asesmen->isSiapAsesmen() && $asesmen->status !== 'assessed') {
                 $asesmen->update([
                     'status'      => 'asesmen_started',
                     'assessed_by' => auth()->id(),
@@ -767,10 +755,7 @@ class AsesorController extends Controller
         abort_if($asesmen->schedule_id !== $schedule->id, 403);
 
         // Syarat disamakan dengan mulaiAsesmen() (bulk): submitted juga diterima
-        $frak01Ready = $asesmen->frak01 && in_array($asesmen->frak01->status, ['verified', 'approved', 'submitted']);
-        $apl02Ready  = $asesmen->apldua && in_array($asesmen->apldua->status, ['verified', 'approved', 'submitted']);
-
-        if (!$frak01Ready || !$apl02Ready) {
+        if (!$asesmen->isSiapAsesmen()) {
             return response()->json([
                 'success' => false,
                 'message' => 'FR.AK.01 dan APL-02 harus sudah disubmit asesi.',

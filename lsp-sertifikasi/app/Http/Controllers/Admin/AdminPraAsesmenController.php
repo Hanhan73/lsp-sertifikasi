@@ -99,8 +99,11 @@ class AdminPraAsesmenController extends Controller
             'notes'    => 'nullable|string|max:1000',
         ]);
 
+        // Batch "pra-asesmen menyusul" boleh dimulai walau biodata belum lengkap.
         $asesmens = Asesmen::where('collective_batch_id', $request->batch_id)
-            ->where('status', 'data_completed')
+            ->where(fn($q) => $q->where('status', 'data_completed')
+                ->orWhere(fn($q2) => $q2->where('status', 'registered')
+                    ->where('pra_asesmen_menyusul', true)))
             ->get();
 
         abort_if($asesmens->isEmpty(), 422, 'Tidak ada asesi yang bisa diproses dalam batch ini.');

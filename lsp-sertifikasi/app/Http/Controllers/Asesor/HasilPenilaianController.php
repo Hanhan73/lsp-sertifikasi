@@ -625,16 +625,8 @@ class HasilPenilaianController extends Controller
 
     private function isApl02Ak01Ready(Schedule $schedule): bool
     {
-        $schedule->loadMissing(['asesmens.apldua', 'asesmens.frak01']);
-
-        if ($schedule->asesmens->isEmpty()) return false;
-
-        foreach ($schedule->asesmens as $asesmen) {
-            $apl02 = $asesmen->apldua && in_array($asesmen->apldua->status, ['verified', 'approved', 'submitted']);
-            $ak01  = $asesmen->frak01 && in_array($asesmen->frak01->status, ['verified', 'approved', 'submitted']);
-            if (!$apl02 || !$ak01) return false;  // ← 1 saja belum ready → false
-        }
-        return true;
+        // Semua asesi harus siap; asesi batch "pra-asesmen menyusul" selalu dianggap siap.
+        return $schedule->isPraAsesmenSiap();
     }
 
     public function resetSubmitTeori(Schedule $schedule, Asesmen $asesmen)

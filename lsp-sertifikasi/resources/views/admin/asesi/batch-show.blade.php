@@ -275,9 +275,22 @@
                         peserta belum lengkap (APL-01, APL-02, FR.AK.01).
                     </p>
                     @if(Route::has('admin.pra-asesmen-menyusul.template'))
-                    <a href="#impor-dokumen-menyusul" class="btn btn-sm btn-warning w-100 mb-2">
-                        <i class="bi bi-file-earmark-arrow-up me-1"></i>Lengkapi Dokumen Pra-Asesmen (Excel)
-                    </a>
+                    <div class="border rounded p-2 mb-3 bg-light" id="impor-dokumen-menyusul">
+                        <div class="small fw-semibold mb-2">
+                            <i class="bi bi-file-earmark-arrow-up me-1"></i>Lengkapi Dokumen Pra-Asesmen (Excel)
+                        </div>
+                        <a href="{{ route('admin.pra-asesmen-menyusul.template', $batchId) }}" class="btn btn-sm btn-outline-success w-100 mb-2">
+                            <i class="bi bi-download me-1"></i>1. Download Template Peserta
+                        </a>
+                        <form action="{{ route('admin.pra-asesmen-menyusul.preview', $batchId) }}" method="POST" enctype="multipart/form-data">
+                            @csrf
+                            <input type="file" name="file" accept=".xlsx,.xls" class="form-control form-control-sm mb-2" required>
+                            <button type="submit" class="btn btn-sm btn-warning w-100">
+                                <i class="bi bi-eye me-1"></i>2. Upload & Pratinjau
+                            </button>
+                        </form>
+                        @error('file')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                    </div>
                     @endif
                     <div class="table-responsive" style="max-height:320px;">
                         <table class="table table-sm align-middle mb-0" style="font-size:.78rem;">

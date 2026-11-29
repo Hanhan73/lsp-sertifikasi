@@ -411,6 +411,15 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     });
     Route::get('/asesi', [AsesmenController::class, 'index'])->name('asesi'); // alias lama
 
+    // ── Pra-asesmen menyusul: pengisian dokumen oleh LSP ───────────────────
+    Route::prefix('pra-asesmen-menyusul')->name('pra-asesmen-menyusul.')
+        ->controller(\App\Http\Controllers\Admin\PraAsesmenMenyusulController::class)
+        ->group(function () {
+            Route::get('/batch/{batchId}/template', 'downloadTemplate')->name('template');
+            Route::post('/batch/{batchId}/preview', 'previewImport')->name('preview');
+            Route::post('/batch/{batchId}/confirm', 'confirmImport')->name('confirm');
+        });
+
     // Alias lama — AJAX detail dari dashboard
     Route::get('/asesmens/{asesmen}/detail', [AsesmenController::class, 'detail'])->name('asesmens.detail');
     Route::get('/admin/asesi/{asesmen}', [AsesmenController::class, 'show'])

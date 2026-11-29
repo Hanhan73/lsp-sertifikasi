@@ -112,14 +112,14 @@ class FormAdminTest extends TestCase
         $bukti = $a->fresh()->aplsatu->buktiKelengkapan()->orderBy('id')->get();
 
         $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.bukti', $a), [
-            'status'  => [$bukti[0]->id => 'Ada Memenuhi Syarat', $bukti[1]->id => 'Ada Tidak Memenuhi Syarat'],
+            'status'  => [$bukti[0]->id => 'Tidak Ada', $bukti[1]->id => 'Ada Tidak Memenuhi Syarat'],
             'catatan' => [$bukti[1]->id => 'Ijazah buram'],
         ])->assertRedirect(route('admin.pra-asesmen-menyusul.form', [$a, 'tab' => 'apl01']));
 
-        $this->assertSame('Ada Memenuhi Syarat', $bukti[0]->fresh()->status);
+        $this->assertSame('Tidak Ada', $bukti[0]->fresh()->status);
         $this->assertSame('Ada Tidak Memenuhi Syarat', $bukti[1]->fresh()->status);
         $this->assertSame('Ijazah buram', $bukti[1]->fresh()->catatan);
-        $this->assertSame('Tidak Ada', $bukti[2]->fresh()->status);
+        $this->assertSame('Ada Memenuhi Syarat', $bukti[2]->fresh()->status);
     }
 
     public function test_bukti_of_other_asesmen_is_ignored(): void
@@ -132,10 +132,10 @@ class FormAdminTest extends TestCase
         $buktiLain = $lain->fresh()->aplsatu->buktiKelengkapan()->first();
 
         $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.bukti', $a), [
-            'status' => [$buktiLain->id => 'Ada Memenuhi Syarat'],
+            'status' => [$buktiLain->id => 'Tidak Ada'],
         ]);
 
-        $this->assertSame('Tidak Ada', $buktiLain->fresh()->status);
+        $this->assertSame('Ada Memenuhi Syarat', $buktiLain->fresh()->status);
     }
 
     public function test_bukti_locked_when_apl01_verified(): void
@@ -148,10 +148,10 @@ class FormAdminTest extends TestCase
         $bukti = $apl01->buktiKelengkapan()->first();
 
         $this->actingAs($admin)->post(route('admin.pra-asesmen-menyusul.bukti', $a), [
-            'status' => [$bukti->id => 'Ada Memenuhi Syarat'],
+            'status' => [$bukti->id => 'Tidak Ada'],
         ])->assertSessionHas('error');
 
-        $this->assertSame('Tidak Ada', $bukti->fresh()->status);
+        $this->assertSame('Ada Memenuhi Syarat', $bukti->fresh()->status);
     }
 
     public function test_save_apl02_stores_answers_and_marks_lsp(): void

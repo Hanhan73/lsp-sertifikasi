@@ -146,7 +146,7 @@ $statusBadge = function ($doc) {
                     @if($apl01 && $apl01->buktiKelengkapan->isNotEmpty())
                     <hr class="my-4">
                     <div class="fw-semibold mb-1"><i class="bi bi-folder-check me-1 text-primary"></i>Bukti Kelengkapan Pemohon</div>
-                    <p class="small text-muted mb-2">Default "Tidak Ada". Ubah sesuai berkas yang diterima LSP.</p>
+                    <p class="small text-muted mb-2">Default "Ada Memenuhi Syarat" (sama seperti asesi biasa). Ubah sesuai berkas yang diterima LSP.</p>
                     <form action="{{ route('admin.pra-asesmen-menyusul.bukti', $asesmen) }}" method="POST">
                         @csrf
                         <fieldset {{ $lock['apl01'] ? 'disabled' : '' }}>

@@ -101,7 +101,9 @@ class PraAsesmenLspService
             ])
         );
 
-        $this->initBuktiTidakAda($apl01);
+        // Bukti kelengkapan default sama dengan alur asesi ("Ada Memenuhi Syarat");
+        // admin dapat mengubahnya di form. Baris yang sudah ada tidak diubah.
+        app(Apl01Service::class)->initializeBuktiDokumen($apl01);
 
         $signature = $a->user?->signature;
         if ($signature) {
@@ -255,23 +257,6 @@ class PraAsesmenLspService
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
-
-    /**
-     * Bukti kelengkapan default (sama dengan alur asesi), tapi berstatus "Tidak Ada":
-     * batch menyusul belum tentu menyerahkan berkas — admin yang mengubah statusnya.
-     * Baris yang sudah ada tidak diubah.
-     */
-    private function initBuktiTidakAda(AplSatu $apl01): void
-    {
-        foreach (app(Apl01Service::class)->getDefaultBuktiDokumen() as $kategori => $dokumenList) {
-            foreach ($dokumenList as $dokumen) {
-                \App\Models\AplSatuBukti::firstOrCreate(
-                    ['apl_01_id' => $apl01->id, 'kategori' => $kategori, 'nama_dokumen' => $dokumen],
-                    ['status' => 'Tidak Ada']
-                );
-            }
-        }
-    }
 
     private function terkunci($doc): bool
     {

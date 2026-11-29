@@ -78,7 +78,7 @@ class PraAsesmenLspServiceTest extends TestCase
         $this->assertSame('1111111111111111', AplSatu::where('asesmen_id', $a->id)->value('nik'));
     }
 
-    public function test_apl01_by_lsp_creates_default_bukti_as_tidak_ada(): void
+    public function test_apl01_by_lsp_creates_default_bukti_like_asesi_flow(): void
     {
         $a = $this->makeBatch(1, true)->first();
 
@@ -86,7 +86,7 @@ class PraAsesmenLspServiceTest extends TestCase
 
         $bukti = $apl01->buktiKelengkapan()->get();
         $this->assertCount(6, $bukti);
-        $this->assertSame(['Tidak Ada'], $bukti->pluck('status')->unique()->values()->all());
+        $this->assertSame(['Ada Memenuhi Syarat'], $bukti->pluck('status')->unique()->values()->all());
         $this->assertEqualsCanonicalizing(['persyaratan_dasar', 'administratif'], $bukti->pluck('kategori')->unique()->values()->all());
     }
 
@@ -95,12 +95,12 @@ class PraAsesmenLspServiceTest extends TestCase
         $a     = $this->makeBatch(1, true)->first();
         $admin = $this->makeAdmin();
         $apl01 = $this->service()->fillApl01($a, $admin, ['birth_date' => '1990-05-01']);
-        $apl01->buktiKelengkapan()->where('nama_dokumen', 'Foto Copy KTP')->update(['status' => 'Ada Memenuhi Syarat']);
+        $apl01->buktiKelengkapan()->where('nama_dokumen', 'Foto Copy KTP')->update(['status' => 'Tidak Ada']);
 
         $this->service()->fillApl01($a->fresh(), $admin, ['birth_date' => '1990-05-01']);
 
         $this->assertSame(6, $apl01->buktiKelengkapan()->count());
-        $this->assertSame('Ada Memenuhi Syarat', $apl01->buktiKelengkapan()->where('nama_dokumen', 'Foto Copy KTP')->value('status'));
+        $this->assertSame('Tidak Ada', $apl01->buktiKelengkapan()->where('nama_dokumen', 'Foto Copy KTP')->value('status'));
     }
 
     public function test_apl01_skipped_without_birth_date(): void

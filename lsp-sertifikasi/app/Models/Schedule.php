@@ -304,6 +304,28 @@ public function resolveInstitutionName(): ?string
         return $query->where('approval_status', 'approved');
     }
 
+    /**
+     * Jadwal yang honor asesornya sudah boleh ditagihkan bendahara:
+     * - jadwal biasa: berita acara sudah disimpan asesor;
+     * - jadwal batch pra-asesmen menyusul: cukup sudah disetujui Direktur,
+     *   karena asesmen sudah berjalan di lapangan dan hasilnya diinput menyusul.
+     */
+    public function scopeSiapHonor($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereHas('beritaAcara')
+                ->orWhere(function ($q2) {
+                    $q2->where('approval_status', 'approved')
+                        ->whereHas('asesmens', fn($a) => $a->where('pra_asesmen_menyusul', true));
+                });
+        });
+    }
+
+    public function isPraAsesmenMenyusul(): bool
+    {
+        return $this->asesmens()->where('pra_asesmen_menyusul', true)->exists();
+    }
+
     public function distribusiSoalObservasi()
     {
         return $this->hasMany(\App\Models\DistribusiSoalObservasi::class);

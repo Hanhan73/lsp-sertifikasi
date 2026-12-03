@@ -23,11 +23,11 @@ class HonorAsesorController extends Controller
     public function index()
 {
     $asesors = Asesor::whereHas('schedules', function ($q) {
-        $q->whereHas('beritaAcara');
+        $q->siapHonor();
     })
         ->with([
             'schedules' => function ($q) {
-                $q->whereHas('beritaAcara')
+                $q->siapHonor()
                     ->with(['skema', 'tuk', 'beritaAcara']);
             },
         ])
@@ -93,7 +93,7 @@ class HonorAsesorController extends Controller
         $asesor->load('rekenings');
 
         $jadwalTersedia = Schedule::where('asesor_id', $asesor->id)
-            ->whereHas('beritaAcara')
+            ->siapHonor()
             ->whereDoesntHave('honorPaymentDetails', function ($q) {
                 $q->whereHas('honorPayment', function ($q2) {
                     $q2->whereIn('status', ['menunggu_pembayaran', 'sudah_dibayar', 'dikonfirmasi']);
@@ -125,7 +125,7 @@ class HonorAsesorController extends Controller
         try {
             $schedules = Schedule::whereIn('id', $request->schedule_ids)
                 ->where('asesor_id', $asesor->id)
-                ->whereHas('beritaAcara')
+                ->siapHonor()
                 ->with(['skema.honorTiers', 'asesmens'])
                 ->get();
 

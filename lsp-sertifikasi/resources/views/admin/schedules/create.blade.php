@@ -203,6 +203,7 @@
                                     data-tuk="{{ $asesmen->tuk_id }}"
                                     data-skema-name="{{ $asesmen->skema->name ?? '' }}"
                                     data-name="{{ $asesmen->full_name }}"
+                                    data-menyusul="{{ $asesmen->pra_asesmen_menyusul ? 1 : 0 }}"
                                     {{ in_array($asesmen->id, old('asesmen_ids', [])) ? 'checked' : '' }}
                                     onchange="updateState()">
                             </td>
@@ -284,8 +285,11 @@
             <label class="form-label small fw-semibold">Tanggal Asesmen <span class="text-danger">*</span></label>
             <input type="date" name="assessment_date" id="input-date"
                 class="form-control form-control-sm @error('assessment_date') is-invalid @enderror"
-                value="{{ old('assessment_date') }}" min="{{ date('Y-m-d') }}" required>
+                value="{{ old('assessment_date') }}" min="{{ date('Y-m-d') }}" data-min="{{ date('Y-m-d') }}" required>
             @error('assessment_date')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            <small class="text-info d-none" id="hint-date-menyusul" style="font-size:.72rem;">
+                <i class="bi bi-info-circle me-1"></i>Batch pra-asesmen menyusul: boleh diisi tanggal pelaksanaan yang sudah lewat.
+            </small>
         </div>
 
         {{-- Waktu --}}
@@ -523,6 +527,12 @@ function updateState() {
 
     const count    = state.selected.size;
     const skemaIds = [...new Set([...state.selected.values()].map(v => v.skemaId))];
+
+    const checked      = [...document.querySelectorAll('.asesi-check:checked')];
+    const semuaMenyusul = checked.length > 0 && checked.every(cb => cb.dataset.menyusul === '1');
+    const dateInput    = document.getElementById('input-date');
+    if (semuaMenyusul) dateInput.removeAttribute('min'); else dateInput.setAttribute('min', dateInput.dataset.min);
+    document.getElementById('hint-date-menyusul').classList.toggle('d-none', !semuaMenyusul);
     const hasConflict = skemaIds.length > 1;
 
     const badge = document.getElementById('selected-count');

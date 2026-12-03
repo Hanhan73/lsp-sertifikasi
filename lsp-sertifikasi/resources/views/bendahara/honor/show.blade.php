@@ -148,6 +148,13 @@
                                         </span>
                                         @endif
                                     </div>
+                                    @elseif($jadwal->asesmens->contains('pra_asesmen_menyusul', true))
+                                    <div class="small mt-1">
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"
+                                              title="Asesmen sudah berjalan di lapangan; hasil &amp; berita acara diinput menyusul">
+                                            <i class="bi bi-hourglass-split me-1"></i>Pra-asesmen menyusul &middot; berita acara menyusul
+                                        </span>
+                                    </div>
                                     @endif
                                     <div class="text-muted small">
                                         <i class="bi bi-geo-alt me-1"></i>

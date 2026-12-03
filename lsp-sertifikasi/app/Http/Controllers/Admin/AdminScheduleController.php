@@ -142,12 +142,18 @@ class AdminScheduleController extends Controller
      */
     public function store(Request $request)
     {
+        // Batch pra-asesmen menyusul: asesmen sudah berjalan di lapangan,
+        // jadi jadwal boleh dicatat dengan tanggal pelaksanaan yang sudah lewat.
+        $ids = array_filter((array) $request->input('asesmen_ids', []), 'is_numeric');
+        $semuaMenyusul = !empty($ids)
+            && Asesmen::whereIn('id', $ids)->where('pra_asesmen_menyusul', true)->count() === count(array_unique($ids));
+
         $request->validate([
             'asesmen_ids'      => 'required|array|min:1',
             'asesmen_ids.*'    => 'exists:asesmens,id',
             'tuk_id'           => 'required|exists:tuks,id',
             'asesor_id'        => 'nullable|exists:asesors,id',
-            'assessment_date'  => 'required|date|after_or_equal:today',
+            'assessment_date'  => $semuaMenyusul ? 'required|date' : 'required|date|after_or_equal:today',
             'start_time'       => 'required',
             'end_time'         => 'required|after:start_time',
             'location_type'    => 'required|in:offline,online',

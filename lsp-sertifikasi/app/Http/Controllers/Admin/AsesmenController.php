@@ -164,6 +164,12 @@ class AsesmenController extends Controller
             fn($a) => !in_array($a->status, ['registered', 'data_completed'])
         );
 
+        // Batch menyusul yang sudah dimulai tapi masih ada peserta tertinggal
+        // (mis. ditambahkan TUK belakangan) — mereka perlu dimulai agar bisa dijadwalkan.
+        $belumDimulai = ($praMenyusul && $asesmenStarted)
+            ? $asesmens->filter(fn($a) => in_array($a->status, ['registered', 'data_completed']))->values()
+            : collect();
+
         $docProgress = [
             'apl01'  => $asesmens->filter(fn($a) => $a->aplsatu !== null)->count(),
             'apl02'  => $asesmens->filter(fn($a) => $a->apldua  !== null)->count(),
@@ -211,6 +217,7 @@ class AsesmenController extends Controller
             'skemas', // ← baru
             'allDataCompleted',
             'asesmenStarted',
+            'belumDimulai',
             'docProgress',
             'allDocsComplete',
             'schedules',

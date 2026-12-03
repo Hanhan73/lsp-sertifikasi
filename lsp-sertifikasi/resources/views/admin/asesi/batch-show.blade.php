@@ -211,6 +211,34 @@
     <div class="col-lg-4">
         <div class="sticky-top" style="top:80px;">
 
+            {{-- Peserta tertinggal di batch menyusul yang sudah dimulai --}}
+            @if($belumDimulai->isNotEmpty())
+            <div class="card border-0 shadow-sm mb-3 border-start border-warning border-4">
+                <div class="card-body">
+                    <div class="fw-semibold mb-1">
+                        <i class="bi bi-exclamation-circle text-warning me-1"></i>{{ $belumDimulai->count() }} peserta belum dimulai
+                    </div>
+                    <p class="small text-muted mb-2">
+                        Peserta ini masih berstatus Terdaftar sehingga belum bisa dipilih saat membuat jadwal:
+                    </p>
+                    <ul class="small mb-3 ps-3">
+                        @foreach($belumDimulai as $a)
+                        <li>{{ $a->full_name }}</li>
+                        @endforeach
+                    </ul>
+                    <form action="{{ route('admin.praasesmen.batch.process') }}" method="POST">
+                        @csrf
+                        <input type="hidden" name="batch_id" value="{{ $batchId }}">
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-warning btn-sm">
+                                <i class="bi bi-play-circle me-1"></i>Mulai {{ $belumDimulai->count() }} Peserta Ini
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            @endif
+
             {{-- Mulai Asesmen --}}
             @if($allDataCompleted && !$asesmenStarted)
             <div class="card border-0 shadow-sm mb-3">

@@ -117,6 +117,28 @@ class PenandaTest extends TestCase
             ->assertSee('Pra-asesmen menyusul');
     }
 
+    public function test_started_batch_with_late_participants_can_start_the_rest(): void
+    {
+        $skema   = $this->makeSkemaWithElemens();
+        $tuk     = $this->makeTuk();
+        $started = $this->makeBatch(2, true, 'pra_asesmen_started', $skema, $tuk);
+        $batchId = $started->first()->collective_batch_id;
+        $telat   = $this->makeBatch(1, true, 'registered', $skema, $tuk)->first();
+        $telat->update(['collective_batch_id' => $batchId]);
+        $admin   = $this->makeAdmin();
+
+        $this->actingAs($admin)->get(route('admin.asesi.batch.show', $batchId))
+            ->assertOk()
+            ->assertSee('1 peserta belum dimulai');
+
+        $this->actingAs($admin)->post(route('admin.praasesmen.batch.process'), ['batch_id' => $batchId]);
+
+        $this->assertSame('pra_asesmen_started', $telat->fresh()->status);
+        $this->actingAs($admin)->get(route('admin.asesi.batch.show', $batchId))
+            ->assertOk()
+            ->assertDontSee('peserta belum dimulai');
+    }
+
     public function test_flagged_registered_batch_shows_start_button(): void
     {
         $batch = $this->makeBatch(2, true, 'registered');

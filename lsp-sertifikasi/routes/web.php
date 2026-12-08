@@ -375,6 +375,15 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
         Route::get('/{frak04}/pdf', [FrAk04AdminController::class, 'adminPdf'])->name('pdf');
     });
 
+    // Surveilans Pemegang Sertifikat — route statis (export) di atas route {asesmen}
+    Route::prefix('surveilans')->name('surveilans.')->controller(\App\Http\Controllers\Admin\SurveilansController::class)->group(function () {
+        Route::get('/batch/{batchId}/export',   'exportBatch')->name('export.batch');
+        Route::get('/mandiri/{tukId}/export',   'exportMandiri')->name('export.mandiri');
+        Route::get('/{asesmen}',                'detail')->name('detail');
+        Route::post('/{asesmen}/verifikasi',    'verifikasi')->name('verifikasi');
+        Route::get('/{asesmen}/pdf',            'pdf')->name('pdf');
+    });
+
     // ── Semua Asesi ────────────────────────────────────────────────────────
     Route::prefix('asesi')->name('asesi.')->group(function () {
         Route::get('/',                            [AsesmenController::class, 'index'])->name('index');
@@ -588,6 +597,11 @@ Route::middleware(['auth', 'role:asesi'])->prefix('asesi')->name('asesi.')->grou
         Route::get('/frak04',        [FrAk04AsesiController::class, 'showAsesi'])->name('frak04');
         Route::post('/frak04/submit', [FrAk04AsesiController::class, 'submitAsesi'])->name('frak04.submit');
         Route::get('/frak04/pdf',    [FrAk04AsesiController::class, 'asesiPdf'])->name('frak04.pdf');
+
+        // Surveilans Pemegang Sertifikat (setelah FR.AK.04; info tambahan)
+        Route::get('/surveilans',     [\App\Http\Controllers\Asesi\SurveilansController::class, 'show'])->name('surveilans');
+        Route::post('/surveilans',    [\App\Http\Controllers\Asesi\SurveilansController::class, 'submit'])->name('surveilans.submit');
+        Route::get('/surveilans/pdf', [\App\Http\Controllers\Asesi\SurveilansController::class, 'pdf'])->name('surveilans.pdf');
 
         Route::get('/dokumen-ujikom',        [AsesiController::class, 'ujikomIndex'])->name('ujikom.index');
         Route::post('/dokumen-ujikom/simpan', [AsesiController::class, 'ujikomSimpan'])->name('ujikom.simpan');

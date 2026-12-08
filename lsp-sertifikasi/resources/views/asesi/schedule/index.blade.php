@@ -261,6 +261,9 @@
                     <i class="bi bi-chevron-right text-muted small"></i>
                 </a>
 
+                {{-- Surveilans Pemegang Sertifikat (hanya asesi Kompeten) --}}
+                @include('asesi.surveilans._item', ['variant' => 'compact'])
+
                 {{-- GDrive Ujikom / Portofolio --}}
                 @php $gdriveLink = $apldua?->gdrive_ujikom; @endphp
                 <a href="{{ route('asesi.ujikom.index') }}"

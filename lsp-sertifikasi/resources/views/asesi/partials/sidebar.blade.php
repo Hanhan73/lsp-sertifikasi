@@ -150,7 +150,7 @@ $needsAttention = ($asesmen->aplsatu?->status === 'returned') || ($asesmen->frak
 
 <a href="{{ route('asesi.schedule') }}" class="nav-link {{ in_array($currentRoute, [
         'asesi.schedule',
-        'asesi.apl01', 'asesi.apldua', 'asesi.frak01', 'asesi.frak04',
+        'asesi.apl01', 'asesi.apldua', 'asesi.frak01', 'asesi.frak04', 'asesi.surveilans',
         'asesi.ujikom.index',
         'asesi.soal.teori.intro', 'asesi.soal.teori.index',
         'asesi.soal.observasi.index',

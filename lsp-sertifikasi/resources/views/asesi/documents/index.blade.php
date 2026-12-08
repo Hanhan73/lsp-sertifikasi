@@ -369,6 +369,9 @@ $pctWajib = round($selesai / $totalWajib * 100);
                 </div>
             </div>
 
+            {{-- ══ Surveilans Pemegang Sertifikat (hanya asesi Kompeten) ══ --}}
+            @include('asesi.surveilans._item', ['variant' => 'full'])
+
         </div>
     </div>
 </div>

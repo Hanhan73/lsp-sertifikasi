@@ -486,6 +486,65 @@ class Asesmen extends Model
         return $this->physical_certificate_uploaded_at !== null;
     }
 
+    // =========================================================================
+    // Surveilans pemegang sertifikat (info tambahan, tidak memengaruhi status)
+    // =========================================================================
+
+    public const SURVEILANS_HIDDEN = 'hidden'; // hasil BK → formulir tidak diberikan
+    public const SURVEILANS_LOCKED = 'locked'; // belum memenuhi syarat → tampil terkunci
+    public const SURVEILANS_OPEN   = 'open';   // boleh diisi / diedit
+
+    /** Status yang membuka formulir surveilans (sertifikat sudah terbit). */
+    public const STATUS_SURVEILANS_TERBUKA = ['certified', 'certificate_distributed'];
+
+    public function surveilans()
+    {
+        return $this->hasOne(SurveilansResponse::class);
+    }
+
+    /**
+     * Hasil uji kompetensi: result resmi, atau rekomendasi Berita Acara bila SK belum keluar.
+     * @return 'kompeten'|'belum_kompeten'|null
+     */
+    public function hasilUjikom(): ?string
+    {
+        if ($this->result) {
+            return $this->result;
+        }
+
+        return match ($this->beritaAcaraAsesi?->rekomendasi) {
+            'K'     => 'kompeten',
+            'BK'    => 'belum_kompeten',
+            default => null,
+        };
+    }
+
+    /**
+     * SATU-SATUNYA aturan kapan formulir surveilans tampil/bisa diisi.
+     * Dipakai di halaman asesi, guard controller, dan admin.
+     */
+    public function statusSurveilans(): string
+    {
+        if ($this->hasilUjikom() === 'belum_kompeten') {
+            return self::SURVEILANS_HIDDEN;
+        }
+
+        return in_array($this->status, self::STATUS_SURVEILANS_TERBUKA, true)
+            ? self::SURVEILANS_OPEN
+            : self::SURVEILANS_LOCKED;
+    }
+
+    public function canFillSurveilans(): bool
+    {
+        return $this->statusSurveilans() === self::SURVEILANS_OPEN;
+    }
+
+    /** Dihitung sebagai penyebut progress surveilans (asesi Kompeten saja). */
+    public function isKompetenUntukSurveilans(): bool
+    {
+        return $this->canFillSurveilans() || $this->hasilUjikom() === 'kompeten';
+    }
+
     /**
      * Apakah asesi perlu diingatkan untuk upload sertifikat fisik.
      */

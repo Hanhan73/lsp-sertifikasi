@@ -138,6 +138,8 @@ class AsesmenController extends Controller
             'apldua',
             'frak01',
             'frak04',
+            'surveilans',
+            'beritaAcaraAsesi',
             'registrar',
             'schedule.asesor',
         ])
@@ -177,6 +179,9 @@ class AsesmenController extends Controller
             'frak04' => $asesmens->filter(fn($a) => $a->frak04  !== null)->count(),
             'total'  => $asesmens->count(),
         ];
+
+        // Surveilans: info tambahan, penyebut hanya asesi Kompeten
+        $surveilansProgress = app(\App\Services\SurveilansService::class)->progress($asesmens);
 
         $allDocsComplete = $docProgress['apl01']  === $docProgress['total']
             && $docProgress['apl02']  === $docProgress['total']
@@ -219,6 +224,7 @@ class AsesmenController extends Controller
             'asesmenStarted',
             'belumDimulai',
             'docProgress',
+            'surveilansProgress',
             'allDocsComplete',
             'schedules',
             'mandiriDalamBatch',
@@ -266,6 +272,8 @@ class AsesmenController extends Controller
             'apldua',
             'frak01',
             'frak04',
+            'surveilans',
+            'beritaAcaraAsesi',
             'schedule.asesor',
             'schedule.beritaAcara',
         ])
@@ -288,7 +296,9 @@ class AsesmenController extends Controller
             ->sortBy(fn($s) => $s->assessment_date->format('Y-m-d') . ' ' . $s->start_time)
             ->values();
 
-        return view('admin.asesi.mandiri-per-tuk', compact('tuk', 'asesmens', 'schedules'));
+        $surveilansProgress = app(\App\Services\SurveilansService::class)->progress($asesmens);
+
+        return view('admin.asesi.mandiri-per-tuk', compact('tuk', 'asesmens', 'schedules', 'surveilansProgress'));
     }
 
 

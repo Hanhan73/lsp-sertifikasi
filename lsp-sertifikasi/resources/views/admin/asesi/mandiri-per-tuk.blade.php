@@ -23,7 +23,19 @@
             <code>{{ $tuk->code }}</code>
         </p>
     </div>
-    <span class="badge bg-success px-3 py-2">{{ $asesmens->count() }} asesi mandiri</span>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-light text-dark border px-3 py-2"
+              title="Surveilans sudah diisi / asesi Kompeten. Info tambahan, tidak memengaruhi status asesi.">
+            <i class="bi bi-clipboard-data me-1 text-success"></i>Surveilans
+            {{ $surveilansProgress['total'] > 0 ? $surveilansProgress['done'] . '/' . $surveilansProgress['total'] : '–' }}
+        </span>
+        @if($surveilansProgress['done'] > 0)
+        <a href="{{ route('admin.surveilans.export.mandiri', $tuk->id) }}" class="btn btn-sm btn-outline-success">
+            <i class="bi bi-file-earmark-excel me-1"></i>Rekap Surveilans
+        </a>
+        @endif
+        <span class="badge bg-success px-3 py-2">{{ $asesmens->count() }} asesi mandiri</span>
+    </div>
 </div>
 
 <div class="card border-0 shadow-sm mb-3">
@@ -84,6 +96,7 @@
                             <th class="text-center">APL-02</th>
                             <th class="text-center">FR.AK.01</th>
                             <th class="text-center">FR.AK.04</th>
+                            <th class="text-center">Surveilans</th>
                             <th>Jadwal</th>
                             <th>Asesor</th>
                             <th class="text-center">BA</th>
@@ -137,6 +150,9 @@
                                 @else
                                 <i class="bi bi-dash-circle text-muted"></i>
                                 @endif
+                            </td>
+                            <td class="text-center">
+                                @include('admin.surveilans._cell', ['asesmen' => $asesmen])
                             </td>
 
                             <td class="small">
@@ -207,6 +223,8 @@
         <i class="bi bi-arrow-left me-1"></i>Kembali ke Semua Asesi
     </a>
 </div>
+
+@include('admin.surveilans._modal')
 
 @endsection
 

@@ -138,6 +138,7 @@
                                 <th class="text-center">APL-02</th>
                                 <th class="text-center">FR.AK.01</th>
                                 <th class="text-center">FR.AK.04</th>
+                                <th class="text-center">Surveilans</th>
                                 <th class="text-center">Status</th>
                                 <th class="text-center">Aksi</th>
                             </tr>
@@ -185,6 +186,9 @@
                                     @else
                                     <i class="bi bi-dash-circle text-muted"></i>
                                     @endif
+                                </td>
+                                <td class="text-center">
+                                    @include('admin.surveilans._cell', ['asesmen' => $asesmen])
                                 </td>
                                 <td class="text-center">
                                     <span class="badge bg-{{ $asesmen->status_badge }}">
@@ -385,6 +389,31 @@
                         </div>
                     </div>
                     @endforeach
+
+                    {{-- Surveilans — penyebut hanya asesi Kompeten --}}
+                    @php
+                    $sv = $surveilansProgress;
+                    $svPct = $sv['total'] > 0 ? round($sv['done'] / $sv['total'] * 100) : 0;
+                    $svDone = $sv['total'] > 0 && $sv['done'] === $sv['total'];
+                    @endphp
+                    <div class="mb-1">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small fw-semibold">Surveilans
+                                <i class="bi bi-info-circle text-muted" title="Dihitung dari asesi Kompeten saja. Info tambahan, tidak memengaruhi status asesi."></i>
+                            </span>
+                            <span class="small {{ $svDone ? 'text-success fw-semibold' : 'text-muted' }}">
+                                @if($sv['total'] > 0)
+                                {{ $sv['done'] }}/{{ $sv['total'] }}
+                                @if($svDone)<i class="bi bi-check-circle-fill ms-1"></i>@endif
+                                @else
+                                <span title="Belum ada asesi Kompeten">–</span>
+                                @endif
+                            </span>
+                        </div>
+                        <div class="progress" style="height:6px;">
+                            <div class="progress-bar bg-success" style="width:{{ $svPct }}%"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -401,6 +430,12 @@
                     <a href="{{ route('admin.asesi.batch.export-blanko', $batchId) }}"
                         class="btn btn-outline-primary w-100">
                         <i class="bi bi-file-earmark-spreadsheet me-1"></i> Download Blanko Pengajuan
+                    </a>
+                    @endif
+                    @if($surveilansProgress['done'] > 0)
+                    <a href="{{ route('admin.surveilans.export.batch', $batchId) }}"
+                        class="btn btn-outline-success w-100 mt-2">
+                        <i class="bi bi-clipboard-data me-1"></i> Rekap Surveilans Excel
                     </a>
                     @endif
                 </div>
@@ -781,6 +816,8 @@
     </div>
 </div>
 @endif
+
+@include('admin.surveilans._modal')
 
 @endsection
 

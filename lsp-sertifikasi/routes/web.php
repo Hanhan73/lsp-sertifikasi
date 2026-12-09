@@ -542,6 +542,23 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
 /*
 |--------------------------------------------------------------------------
+| SUPER ADMIN — akun admin bertanda is_super_admin
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'role:admin', 'super.admin'])->prefix('super-admin')->name('super-admin.')->group(function () {
+    Route::controller(\App\Http\Controllers\SuperAdmin\AkunController::class)->prefix('akun')->name('akun.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::put('/{user}', 'update')->name('update');
+        Route::post('/{user}/reset-password', 'resetPassword')->name('reset-password');
+        Route::post('/{user}/toggle-active', 'toggleActive')->name('toggle-active');
+        Route::post('/{user}/login', 'impersonate')->name('impersonate');
+    });
+    Route::get('/audit', [\App\Http\Controllers\SuperAdmin\AuditLogController::class, 'index'])->name('audit.index');
+});
+
+/*
+|--------------------------------------------------------------------------
 | Asesi
 |--------------------------------------------------------------------------
 */

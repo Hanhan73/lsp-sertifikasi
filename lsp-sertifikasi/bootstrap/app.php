@@ -15,7 +15,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\CheckRole::class,
             'check.first.login' => \App\Http\Middleware\CheckFirstLogin::class,
             'verified' => \App\Http\Middleware\EnsureEmailIsVerified::class, // ✅ GUNAKAN CUSTOM MIDDLEWARE
+            'super.admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
         ]);
+
+        // Akun yang dinonaktifkan langsung keluar di request berikutnya.
+        $middleware->web(append: [\App\Http\Middleware\EnsureUserIsActive::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

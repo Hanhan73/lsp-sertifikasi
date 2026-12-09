@@ -39,6 +39,7 @@ class ImpersonateController extends Controller
         ]);
         Auth::login($user);
 
+        \App\Services\AuditLogger::log('impersonate.mulai', $user, "Login sebagai akun simulasi {$user->email}");
         Log::info("[Impersonate] Admin #{$admin->id} login sebagai akun simulasi #{$user->id} ({$user->email})");
 
         return redirect()->route(self::DASHBOARD[$user->role])

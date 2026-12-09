@@ -48,6 +48,8 @@ class SurveilansController extends Controller
             ], 422);
         }
 
+        \App\Services\AuditLogger::log('surveilans.verifikasi', $surveilans, "Verifikasi surveilans {$asesmen->full_name}", ['asesmen_id' => $asesmen->id, 'petugas' => $surveilans->fresh()->petugas_surveilans]);
+
         return response()->json(['success' => true, 'message' => 'Jawaban surveilans diverifikasi dan ditandatangani.']);
     }
 

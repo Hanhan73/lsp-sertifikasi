@@ -164,3 +164,19 @@ $pendingPayments = \App\Models\Payment::where('status', 'pending')->count();
     class="nav-link {{ Str::startsWith($route, 'admin.simulasi') ? 'active' : '' }}">
     <i class="bi bi-joystick"></i> Akun Simulasi
 </a>
+
+@if(auth()->user()?->isSuperAdmin())
+<div class="sidebar-divider">
+    <span>SUPER ADMIN</span>
+</div>
+
+<a href="{{ route('super-admin.akun.index') }}"
+    class="nav-link {{ Str::startsWith($route, 'super-admin.akun') ? 'active' : '' }}">
+    <i class="bi bi-people-fill"></i> Kelola Akun
+</a>
+
+<a href="{{ route('super-admin.audit.index') }}"
+    class="nav-link {{ Str::startsWith($route, 'super-admin.audit') ? 'active' : '' }}">
+    <i class="bi bi-journal-text"></i> Audit Log
+</a>
+@endif

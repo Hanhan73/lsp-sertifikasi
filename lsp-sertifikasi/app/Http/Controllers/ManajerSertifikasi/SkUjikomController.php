@@ -146,6 +146,8 @@ class SkUjikomController extends Controller
             'created_by'          => Auth::id(),
         ]);
 
+        \App\Services\AuditLogger::log('sk.ajukan', $sk, "Ajukan SK {$request->nomor_sk} batch {$batchId}", ['batch' => $batchId]);
+
         return redirect()->route('manajer-sertifikasi.sk-ujikom.show', $sk)
             ->with('success', 'Pengajuan SK berhasil dikirim ke Direktur.');
     }

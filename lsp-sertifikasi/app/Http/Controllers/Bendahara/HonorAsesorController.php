@@ -191,6 +191,7 @@ class HonorAsesorController extends Controller
             }
 
             DB::commit();
+            \App\Services\AuditLogger::log('honor.bayar', $honor, "Buat kwitansi honor asesor #{$honor->asesor_id}", ['total' => $honor->total]);
 
             return redirect()
                 ->route('bendahara.honor.payment.show', $honor)

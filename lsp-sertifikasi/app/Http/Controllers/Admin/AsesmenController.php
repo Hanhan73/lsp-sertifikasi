@@ -890,6 +890,8 @@ class AsesmenController extends Controller
             ->where('user_id', $asesmen->user_id)
             ->delete();
 
+        \App\Services\AuditLogger::log('password.reset_asesi', $asesmen->user, "Reset password asesi {$asesmen->full_name}", ['asesmen_id' => $asesmen->id]);
+
         Log::info('[ADMIN] Reset password asesi', [
             'asesmen_id' => $asesmen->id,
             'by_admin'   => auth()->id(),
@@ -916,6 +918,7 @@ class AsesmenController extends Controller
         ]);
 
         auth()->login($target);
+        \App\Services\AuditLogger::log('impersonate.mulai', $target, "Login sebagai asesi {$target->email}", ['asesmen_id' => $asesmen->id]);
 
         return redirect()->route('asesi.dashboard')
             ->with('info', 'Sedang impersonate sebagai ' . $target->name);
@@ -930,6 +933,8 @@ class AsesmenController extends Controller
         }
 
         $admin = \App\Models\User::find($originalId);
+
+        \App\Services\AuditLogger::log('impersonate.selesai', auth()->user(), 'Kembali dari login sebagai ' . auth()->user()?->email);
 
         session()->forget(['impersonate_original_id', 'impersonate_original_role']);
 

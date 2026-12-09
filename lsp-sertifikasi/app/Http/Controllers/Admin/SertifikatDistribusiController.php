@@ -154,6 +154,8 @@ class SertifikatDistribusiController extends Controller
             }
         });
 
+        \App\Services\AuditLogger::log('sertifikat.distribusi', null, "Distribusi sertifikat batch {$batchId} ({$members->count()} asesi)", ['batch' => $batchId, 'asesmen_ids' => $members->pluck('id')->all()]);
+
         return back()->with('success', "Status {$members->count()} asesi pada batch {$batchId} diubah menjadi 'Sertifikat Didistribusikan'.");
     }
 
@@ -168,6 +170,8 @@ class SertifikatDistribusiController extends Controller
             'distributed_at' => now(),
             'distributed_by' => auth()->id(),
         ]);
+
+        \App\Services\AuditLogger::log('sertifikat.distribusi', $asesmen, "Distribusi sertifikat {$asesmen->full_name}");
 
         return back()->with('success', "Status {$asesmen->full_name} diubah menjadi 'Sertifikat Didistribusikan'.");
     }

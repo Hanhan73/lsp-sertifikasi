@@ -146,6 +146,7 @@ public function store(Request $request)
         DB::commit();
 
         Log::info("Admin #" . Auth::id() . " generate SK Ujikom batch {$batchId}. Nomor: {$request->nomor_sk}");
+        \App\Services\AuditLogger::log('sk.generate', $sk, "Generate SK {$request->nomor_sk} batch {$batchId}", ['batch' => $batchId]);
 
         return redirect()->route('admin.sk-ujikom.show', $sk)
             ->with('success', 'SK berhasil digenerate dan disetujui.');

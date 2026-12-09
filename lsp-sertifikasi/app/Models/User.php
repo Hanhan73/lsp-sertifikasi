@@ -35,6 +35,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'password_changed_at' => 'datetime',
         'is_active' => 'boolean',
         'is_dummy' => 'boolean', // sengaja tidak di $fillable: hanya diset lewat forceFill/seeder
+        'is_super_admin' => 'boolean', // tidak di $fillable: hanya lewat scripts/tinker/set_super_admin.php
+        'last_login_at' => 'datetime',
     ];
 
     // ========== RELATIONSHIPS ==========
@@ -141,6 +143,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->asesmen && 
             $this->asesmen->is_collective && 
             !$this->password_changed_at;
+    }
+
+    /** Admin bertanda super admin (role tetap 'admin'). */
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'admin' && (bool) $this->is_super_admin;
     }
 
     public function isAdmin(): bool

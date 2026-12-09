@@ -54,6 +54,8 @@ class AuthController extends Controller
                 return back()->withErrors(['email' => 'Akun Anda tidak aktif. Hubungi administrator.']);
             }
 
+            $user->forceFill(['last_login_at' => now()])->saveQuietly();
+
             if ($user->role === 'asesi' && $user->mustVerifyEmail() && !$user->hasVerifiedEmail()) {
                 return redirect()->route('verification.notice')
                     ->with('warning', 'Harap verifikasi email Anda terlebih dahulu.');

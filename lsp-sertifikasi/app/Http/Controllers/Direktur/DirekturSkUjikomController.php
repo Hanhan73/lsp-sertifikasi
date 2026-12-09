@@ -114,6 +114,7 @@ class DirekturSkUjikomController extends Controller
             DB::commit();
 
             Log::info("Direktur #{Auth::id()} approve SK Ujikom #{$skUjikom->id} batch {$skUjikom->collective_batch_id}");
+            \App\Services\AuditLogger::log('sk.setujui', $skUjikom, "Setujui SK {$skUjikom->nomor_sk} batch {$skUjikom->collective_batch_id}");
 
             return back()->with('success', 'SK berhasil disetujui dan dokumen PDF telah digenerate.');
 

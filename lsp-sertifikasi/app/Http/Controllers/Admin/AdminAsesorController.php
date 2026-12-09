@@ -394,6 +394,7 @@ class AdminAsesorController extends Controller
                 'password'             => Hash::make($defaultPassword),
                 'password_changed_at'  => null,
             ]);
+            \App\Services\AuditLogger::log('password.reset_asesor', $asesor->user, "Reset password asesor {$asesor->nama}", ['asesor_id' => $asesor->id]);
 
             return response()->json([
                 'success' => true,

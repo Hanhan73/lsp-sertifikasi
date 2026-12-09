@@ -90,6 +90,7 @@ class SimulasiController extends Controller
         }
 
         $label = DummyCheckpointService::CHECKPOINTS[$data['checkpoint']];
+        \App\Services\AuditLogger::log('simulasi.lompat', $asesmen, "Asesi dummy {$data['jenis']} → {$label}", ['jenis' => $data['jenis'], 'checkpoint' => $data['checkpoint']]);
 
         return response()->json([
             'success' => true,
@@ -111,6 +112,7 @@ class SimulasiController extends Controller
             'approved_at'     => now(),
         ]);
         $schedule->asesmens()->update(['status' => 'scheduled']);
+        \App\Services\AuditLogger::log('simulasi.setujui_jadwal', $schedule, "Setujui jadwal simulasi #{$schedule->id}");
 
         return response()->json(['success' => true, 'message' => 'Jadwal simulasi disetujui (tanpa nomor SK).']);
     }

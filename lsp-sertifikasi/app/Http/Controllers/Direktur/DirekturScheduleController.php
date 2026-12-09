@@ -137,6 +137,7 @@ public function show(Schedule $schedule)
         DB::commit();
 
         Log::info("Direktur #{auth()->id()} menyetujui jadwal #{$schedule->id}. SK: {$skNumber}");
+        \App\Services\AuditLogger::log('jadwal.setujui', $schedule, "Setujui jadwal #{$schedule->id}", ['sk_number' => $skNumber]);
 
         return $this->jsonOrRedirect(
             $request,
@@ -190,6 +191,7 @@ public function show(Schedule $schedule)
         ]);
 
         Log::info("Direktur #{auth()->id()} menolak jadwal #{$schedule->id}. Alasan: {$request->rejection_notes}");
+        \App\Services\AuditLogger::log('jadwal.tolak', $schedule, "Tolak jadwal #{$schedule->id}", ['alasan' => $request->rejection_notes]);
 
         return $this->jsonOrRedirect(
             $request,

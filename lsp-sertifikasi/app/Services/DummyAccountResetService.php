@@ -91,6 +91,8 @@ class DummyAccountResetService
             $asesmen->frak01?->delete();
             $asesmen->frAk03?->delete();
             $asesmen->frak04?->delete();
+            $asesmen->surveilans?->delete();
+            $asesmen->beritaAcaraAsesi?->delete();
             $asesmen->soalTeoriAsesi()->delete();
             $asesmen->jawabanObservasi()->delete();
             $asesmen->payments()->delete();

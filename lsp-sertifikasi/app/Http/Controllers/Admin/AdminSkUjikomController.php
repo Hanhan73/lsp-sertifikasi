@@ -21,7 +21,9 @@ class AdminSkUjikomController extends Controller
      */
     public function index()
     {
+        // Batch simulasi (akun dummy) tidak dibuatkan SK.
         $batches = Asesmen::select('collective_batch_id')
+            ->bukanDummy()
             ->whereNotNull('collective_batch_id')
             ->where('is_collective', true)
             ->whereHas('schedule.beritaAcara')
@@ -70,6 +72,8 @@ class AdminSkUjikomController extends Controller
      */
     public function create(string $batchId)
     {
+        abort_if(Asesmen::isBatchDummy($batchId), 403, 'Batch simulasi tidak dibuatkan SK.');
+
         $existing = SkHasilUjikom::where('collective_batch_id', $batchId)->first();
         if ($existing) {
             return redirect()->route('admin.sk-ujikom.show', $existing)
@@ -109,6 +113,8 @@ public function store(Request $request)
     ]);
 
     $batchId = $request->collective_batch_id;
+
+    abort_if(Asesmen::isBatchDummy($batchId), 403, 'Batch simulasi tidak dibuatkan SK.');
 
     abort_if(
         SkHasilUjikom::where('collective_batch_id', $batchId)->exists(),

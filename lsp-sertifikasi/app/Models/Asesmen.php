@@ -545,6 +545,33 @@ class Asesmen extends Model
         return $this->canFillSurveilans() || $this->hasilUjikom() === 'kompeten';
     }
 
+    // ── Akun simulasi (dummy) ─────────────────────────────────────────────
+    // Data dummy hanya untuk demo/pelatihan: dikecualikan dari SK, honor,
+    // keuangan, dan halaman Direktur lewat scope ini.
+
+    public function scopeBukanDummy($query)
+    {
+        return $query->whereDoesntHave('user', fn($u) => $u->where('is_dummy', true));
+    }
+
+    public function isDummy(): bool
+    {
+        return (bool) $this->user?->is_dummy;
+    }
+
+    /** Batch kolektif simulasi: berisi asesi dummy (batch dummy dibuat dengan prefix DUMMY-BATCH-). */
+    public static function isBatchDummy(?string $batchId): bool
+    {
+        if (!$batchId) {
+            return false;
+        }
+
+        return str_starts_with($batchId, 'DUMMY-BATCH-')
+            || static::where('collective_batch_id', $batchId)
+                ->whereHas('user', fn($u) => $u->where('is_dummy', true))
+                ->exists();
+    }
+
     /**
      * Apakah asesi perlu diingatkan untuk upload sertifikat fisik.
      */

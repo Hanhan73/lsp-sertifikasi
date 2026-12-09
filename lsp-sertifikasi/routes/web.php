@@ -529,6 +529,15 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('dummy-accounts/simulasi', [AdminDummyAccountController::class, 'createSimulasi'])
         ->name('dummy-accounts.simulasi');
 
+    // Akun simulasi (dummy): monitoring, lompat tahap, login sebagai
+    Route::prefix('simulasi')->name('simulasi.')->controller(\App\Http\Controllers\Admin\SimulasiController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/lompat', 'lompat')->name('lompat');
+        Route::post('/jadwal/{schedule}/setujui', 'setujuiJadwal')->name('jadwal.setujui');
+    });
+    Route::post('simulasi/{user}/login', [\App\Http\Controllers\Admin\ImpersonateController::class, 'start'])
+        ->name('simulasi.impersonate');
+
 });
 
 /*

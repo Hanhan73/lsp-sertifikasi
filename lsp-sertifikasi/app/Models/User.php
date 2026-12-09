@@ -34,7 +34,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'password' => 'hashed',
         'password_changed_at' => 'datetime',
         'is_active' => 'boolean',
-        
+        'is_dummy' => 'boolean', // sengaja tidak di $fillable: hanya diset lewat forceFill/seeder
     ];
 
     // ========== RELATIONSHIPS ==========

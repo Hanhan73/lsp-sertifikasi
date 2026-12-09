@@ -58,9 +58,9 @@ class AdminController extends Controller
                 ->get(),
         ];
 
-        $skemas = \App\Models\Skema::orderBy('name')->get(['id', 'name']);
+        $simulasi = app(SimulasiController::class)->data();
 
-        return view('admin.dashboard', compact('stats', 'asesmens', 'latestBatch', 'needsAttention', 'skemas'));
+        return view('admin.dashboard', compact('stats', 'asesmens', 'latestBatch', 'needsAttention', 'simulasi'));
     }
 
     private function getLatestBatchInfo(): ?array

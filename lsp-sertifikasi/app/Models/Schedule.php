@@ -312,13 +312,25 @@ public function resolveInstitutionName(): ?string
      */
     public function scopeSiapHonor($query)
     {
-        return $query->where(function ($q) {
+        // Jadwal simulasi (akun dummy) tidak pernah dibayarkan honornya.
+        return $query->bukanDummy()->where(function ($q) {
             $q->whereHas('beritaAcara')
                 ->orWhere(function ($q2) {
                     $q2->where('approval_status', 'approved')
                         ->whereHas('asesmens', fn($a) => $a->where('pra_asesmen_menyusul', true));
                 });
         });
+    }
+
+    /** Jadwal simulasi = TUK-nya milik akun dummy. Dikecualikan dari SK, honor, keuangan, Direktur. */
+    public function scopeBukanDummy($query)
+    {
+        return $query->whereDoesntHave('tuk.user', fn($u) => $u->where('is_dummy', true));
+    }
+
+    public function isDummy(): bool
+    {
+        return (bool) $this->tuk?->user?->is_dummy;
     }
 
     public function isPraAsesmenMenyusul(): bool

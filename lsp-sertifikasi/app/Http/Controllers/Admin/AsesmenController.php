@@ -758,6 +758,12 @@ class AsesmenController extends Controller
 
     private function generateCertificate(Asesmen $asesmen): void
     {
+        // Akun simulasi: tidak memakai nomor seri sertifikat resmi.
+        if ($asesmen->isDummy()) {
+            $asesmen->update(['status' => 'certified']);
+            return;
+        }
+
         $certNumber = Certificate::generateCertificateNumber();
 
         $pdf = Pdf::loadView('certificates.template', [

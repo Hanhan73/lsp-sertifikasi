@@ -15,15 +15,16 @@ class DirekturDashboardController extends Controller
 {
     public function index()
     {
+        // Akun simulasi (dummy) tidak dihitung di dashboard Direktur.
         // ── Statistik Umum ───────────────────────────────────────────────────
         $stats = [
-            'total_asesi'      => Asesmen::count(),
-            'total_tuk'        => Tuk::count(),
-            'total_asesor'     => Asesor::count(),
+            'total_asesi'      => Asesmen::bukanDummy()->count(),
+            'total_tuk'        => Tuk::whereDoesntHave('user', fn($u) => $u->where('is_dummy', true))->count(),
+            'total_asesor'     => Asesor::whereDoesntHave('user', fn($u) => $u->where('is_dummy', true))->count(),
             'total_skema'      => Skema::where('is_active', true)->count(),
-            'total_jadwal'     => Schedule::count(),
-            'pending_approval' => Schedule::pendingApproval()->count(),
-            'certified'        => Asesmen::where('status', 'certified')->count(),
+            'total_jadwal'     => Schedule::bukanDummy()->count(),
+            'pending_approval' => Schedule::bukanDummy()->pendingApproval()->count(),
+            'certified'        => Asesmen::bukanDummy()->where('status', 'certified')->count(),
         ];
 
         // ── Progres Asesi (per status) ───────────────────────────────────────
@@ -37,7 +38,7 @@ class DirekturDashboardController extends Controller
             'certified'             => ['label' => 'Tersertifikasi', 'icon' => 'bi-award',          'color' => '#10b981'],
         ];
 
-        $statusCounts = Asesmen::select('status', DB::raw('count(*) as total'))
+        $statusCounts = Asesmen::bukanDummy()->select('status', DB::raw('count(*) as total'))
             ->groupBy('status')
             ->pluck('total', 'status')
             ->toArray();
@@ -48,7 +49,7 @@ class DirekturDashboardController extends Controller
         unset($val);
 
         // ── TUK — jumlah asesi per TUK ───────────────────────────────────────
-        $tukBatchStats = Tuk::withCount([
+        $tukBatchStats = Tuk::whereDoesntHave('user', fn($u) => $u->where('is_dummy', true))->withCount([
             'asesmens',
             'asesmens as collective_count' => fn($q) => $q->where('is_collective', true),
             'schedules',
@@ -62,6 +63,7 @@ class DirekturDashboardController extends Controller
                 'tuk_id',
                 'skema_id'
             )
+            ->bukanDummy()
             ->where('is_collective', true)
             ->whereNotNull('collective_batch_id')
             ->groupBy('collective_batch_id', 'tuk_id', 'skema_id')
@@ -74,7 +76,7 @@ class DirekturDashboardController extends Controller
         // Cek dulu apakah tabel asesor_skema sudah ada sebelum eager-load relasi skemas
         $asesorSkemaExists = Schema::hasTable('asesor_skema');
 
-        $asesorQuery = Asesor::withCount([
+        $asesorQuery = Asesor::whereDoesntHave('user', fn($u) => $u->where('is_dummy', true))->withCount([
             'schedules',
             'schedules as upcoming_schedules_count' => fn($q) =>
                 $q->where('assessment_date', '>=', now()),
@@ -91,8 +93,8 @@ class DirekturDashboardController extends Controller
         // Hitung asesor per skema lewat schedules (bukan pivot) jika asesor_skema belum ada
         if ($asesorSkemaExists) {
             $skemaStats = Skema::withCount([
-                'asesmens',
-                'asesmens as certified_count' => fn($q) => $q->where('status', 'certified'),
+                'asesmens' => fn($q) => $q->bukanDummy(),
+                'asesmens as certified_count' => fn($q) => $q->bukanDummy()->where('status', 'certified'),
                 'asesors',
             ])
             ->where('is_active', true)
@@ -101,8 +103,8 @@ class DirekturDashboardController extends Controller
         } else {
             // Fallback: hitung asesor unik lewat schedules
             $skemaStats = Skema::withCount([
-                'asesmens',
-                'asesmens as certified_count' => fn($q) => $q->where('status', 'certified'),
+                'asesmens' => fn($q) => $q->bukanDummy(),
+                'asesmens as certified_count' => fn($q) => $q->bukanDummy()->where('status', 'certified'),
             ])
             ->where('is_active', true)
             ->orderByDesc('asesmens_count')
@@ -117,6 +119,7 @@ class DirekturDashboardController extends Controller
 
         // ── Jadwal menunggu approval ─────────────────────────────────────────
         $pendingSchedules = Schedule::with(['tuk', 'skema', 'asesor', 'asesmens'])
+            ->bukanDummy()
             ->pendingApproval()
             ->orderBy('created_at', 'asc')
             ->limit(5)

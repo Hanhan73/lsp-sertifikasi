@@ -50,15 +50,22 @@ class DummySimulationService
                 'is_collective'      => $jenis === 'kolektif',
             ];
 
-            if ($jenis === 'kolektif') {
-                $tukUser = User::where('role', 'tuk')->where('is_dummy', true)->firstOrFail();
-                $tuk     = Tuk::where('user_id', $tukUser->id)->firstOrFail();
+            // Mandiri & kolektif sama-sama memakai TUK dummy dan tanpa pembayaran,
+            // supaya jadwal dummy selalu dikenali (Schedule::bukanDummy) dan tidak
+            // ada Payment yang bisa masuk jurnal keuangan.
+            $tukUser = User::where('role', 'tuk')->where('is_dummy', true)->first();
+            $tuk     = $tukUser ? Tuk::where('user_id', $tukUser->id)->first() : null;
+            if (!$tuk) {
+                throw new \RuntimeException('TUK dummy (dummy.tuk@sikaplsp.local) belum ada.');
+            }
 
-                $data['tuk_id']              = $tuk->id;
-                $data['registered_by']       = $tukUser->id;
-                $data['collective_batch_id'] = 'DUMMY-BATCH-' . now()->format('Ymd-His');
+            $data['tuk_id']       = $tuk->id;
+            $data['skip_payment'] = true;
+
+            if ($jenis === 'kolektif') {
+                $data['registered_by']          = $tukUser->id;
+                $data['collective_batch_id']    = 'DUMMY-BATCH-' . now()->format('Ymd-His');
                 $data['collective_paid_by_tuk'] = true;
-                $data['skip_payment']        = true;
             } else {
                 $data['registered_by'] = $asesiUser->id;
             }

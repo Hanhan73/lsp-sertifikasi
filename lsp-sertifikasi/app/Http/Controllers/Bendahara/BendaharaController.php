@@ -213,6 +213,8 @@ class BendaharaController extends Controller
 
     public function kolektifInvoiceShow($batchId)
     {
+        abort_if(Asesmen::isBatchDummy($batchId), 404, 'Batch simulasi tidak ditagihkan.');
+
         $asesmens = Asesmen::where('collective_batch_id', $batchId)
             ->with(['skema', 'tuk'])
             ->get();
@@ -254,7 +256,8 @@ class BendaharaController extends Controller
      */
     public function kolektif()
     {
-        $tuks = Asesmen::where('is_collective', true)
+        // Batch simulasi (akun dummy) tidak pernah ditagihkan.
+        $tuks = Asesmen::bukanDummy()->where('is_collective', true)
             ->select(
                 'tuk_id',
                 DB::raw('COUNT(DISTINCT collective_batch_id) as jumlah_batch'),
@@ -295,7 +298,7 @@ class BendaharaController extends Controller
     public function kolektifTuk(\App\Models\Tuk $tuk)
     {
         // Semua batch milik TUK ini
-        $batches = Asesmen::where('is_collective', true)
+        $batches = Asesmen::bukanDummy()->where('is_collective', true)
             ->where('tuk_id', $tuk->id)
             ->select(
                 'collective_batch_id',
@@ -375,7 +378,7 @@ class BendaharaController extends Controller
         $batchIds = $request->batch_ids;
 
         // Validasi: semua batch harus milik TUK ini
-        $validBatches = Asesmen::where('tuk_id', $tuk->id)
+        $validBatches = Asesmen::bukanDummy()->where('tuk_id', $tuk->id)
             ->where('is_collective', true)
             ->whereIn('collective_batch_id', $batchIds)
             ->pluck('collective_batch_id')
@@ -473,6 +476,12 @@ class BendaharaController extends Controller
             'items.*.harga_satuan'   => 'required|numeric|min:0',
             'notes'                  => 'nullable|string',
         ]);
+
+        abort_if(
+            collect($request->batch_ids)->contains(fn($id) => Asesmen::isBatchDummy($id)),
+            422,
+            'Batch simulasi tidak bisa ditagihkan.'
+        );
 
         $tuk = \App\Models\Tuk::findOrFail($request->tuk_id);
 

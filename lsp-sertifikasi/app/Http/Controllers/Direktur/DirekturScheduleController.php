@@ -27,28 +27,32 @@ class DirekturScheduleController extends Controller
     {
         $tab = $request->get('tab', 'pending');
 
+        // Jadwal simulasi (akun dummy) tidak masuk ke Direktur & tidak memakai nomor SK.
         $pendingSchedules = Schedule::with(['tuk', 'skema', 'asesor', 'asesmens', 'creator'])
+            ->bukanDummy()
             ->pendingApproval()
             ->orderBy('created_at', 'asc')
             ->paginate(15, ['*'], 'pending_page')
             ->appends(['tab' => 'pending']);
 
         $approvedSchedules = Schedule::with(['tuk', 'skema', 'asesor', 'asesmens', 'approvedBy'])
+            ->bukanDummy()
             ->approved()
             ->orderBy('approved_at', 'desc')
             ->paginate(15, ['*'], 'approved_page')
             ->appends(['tab' => 'approved']);
 
         $rejectedSchedules = Schedule::with(['tuk', 'skema', 'asesmens', 'creator'])
+            ->bukanDummy()
             ->where('approval_status', 'rejected')
             ->orderBy('rejected_at', 'desc')
             ->paginate(15, ['*'], 'rejected_page')
             ->appends(['tab' => 'rejected']);
 
         $stats = [
-            'pending'  => Schedule::pendingApproval()->count(),
-            'approved' => Schedule::approved()->count(),
-            'rejected' => Schedule::where('approval_status', 'rejected')->count(),
+            'pending'  => Schedule::bukanDummy()->pendingApproval()->count(),
+            'approved' => Schedule::bukanDummy()->approved()->count(),
+            'rejected' => Schedule::bukanDummy()->where('approval_status', 'rejected')->count(),
         ];
 
         return view('direktur.schedules.index', compact(
@@ -65,6 +69,8 @@ class DirekturScheduleController extends Controller
      */
 public function show(Schedule $schedule)
 {
+    abort_if($schedule->isDummy(), 404);
+
     $schedule->load([
         'tuk', 'skema', 'asesor', 'creator', 'approvedBy',
         'asesmens.user', 'asesmens.aplsatu', 'asesmens.apldua', 'asesmens.frak01',
@@ -86,6 +92,8 @@ public function show(Schedule $schedule)
      */
     public function approve(Request $request, Schedule $schedule)
 {
+    abort_if($schedule->isDummy(), 403, 'Jadwal simulasi tidak diproses Direktur.');
+
     if (!$schedule->isPendingApproval()) {
         return $this->jsonOrRedirect(
             $request,
@@ -157,6 +165,8 @@ public function show(Schedule $schedule)
      */
     public function reject(Request $request, Schedule $schedule)
     {
+        abort_if($schedule->isDummy(), 403, 'Jadwal simulasi tidak diproses Direktur.');
+
         $request->validate([
             'rejection_notes' => 'required|string|min:10|max:1000',
         ], [

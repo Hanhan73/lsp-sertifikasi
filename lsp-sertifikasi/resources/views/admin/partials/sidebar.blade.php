@@ -159,3 +159,8 @@ $pendingPayments = \App\Models\Payment::where('status', 'pending')->count();
     class="nav-link {{ Str::startsWith($route, 'admin.rekap-batch') ? 'active' : '' }}">
     <i class="bi bi-collection"></i> Rekap Per Batch
 </a>
+
+<a href="{{ route('admin.simulasi.index') }}"
+    class="nav-link {{ Str::startsWith($route, 'admin.simulasi') ? 'active' : '' }}">
+    <i class="bi bi-joystick"></i> Akun Simulasi
+</a>

@@ -555,6 +555,13 @@ Route::middleware(['auth', 'role:admin', 'super.admin'])->prefix('super-admin')-
         Route::post('/{user}/login', 'impersonate')->name('impersonate');
     });
     Route::get('/audit', [\App\Http\Controllers\SuperAdmin\AuditLogController::class, 'index'])->name('audit.index');
+    Route::controller(\App\Http\Controllers\SuperAdmin\KoreksiDataController::class)->prefix('koreksi')->name('koreksi.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/asesi/{asesmen}', 'asesi')->name('asesi');
+        Route::get('/jadwal/{schedule}', 'jadwal')->name('jadwal');
+        Route::post('/pratinjau', 'pratinjau')->name('pratinjau');
+        Route::post('/jalankan', 'jalankan')->name('jalankan');
+    });
 });
 
 /*

@@ -22,6 +22,7 @@ class AsesorController extends Controller
 
         $schedules = Schedule::with(['tuk', 'skema', 'asesmens'])
             ->where('asesor_id', $asesor->id)
+            ->belumBatal()
             ->orderBy('assessment_date', 'asc')
             ->get();
 
@@ -46,7 +47,8 @@ class AsesorController extends Controller
         $asesor = auth()->user()->asesor;
 
         $query = Schedule::with(['tuk', 'skema', 'asesmens.aplsatu', 'asesmens.apldua'])
-            ->where('asesor_id', $asesor->id);
+            ->where('asesor_id', $asesor->id)
+            ->belumBatal();
 
         $filter = $request->input('filter', 'upcoming');
         if ($filter === 'upcoming') {

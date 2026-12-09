@@ -275,9 +275,9 @@ class AdminScheduleController extends Controller
      */
     public function edit(Schedule $schedule)
     {
-        if ($schedule->isApproved()) {
+        if ($schedule->isApproved() || $schedule->isCancelled()) {
             return redirect()->route('admin.schedules.show', $schedule)
-                ->with('error', 'Jadwal yang sudah disetujui tidak dapat diedit.');
+                ->with('error', 'Jadwal yang sudah disetujui atau dibatalkan tidak dapat diedit.');
         }
 
         $schedule->load(['tuk', 'skema', 'asesor', 'asesmens']);
@@ -288,7 +288,7 @@ class AdminScheduleController extends Controller
 
     public function update(Request $request, Schedule $schedule)
     {
-        if ($schedule->isApproved()) {
+        if ($schedule->isApproved() || $schedule->isCancelled()) {
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Jadwal sudah disetujui, tidak dapat diedit.'], 403);
             }
@@ -337,7 +337,8 @@ class AdminScheduleController extends Controller
      */
     public function destroy(Schedule $schedule)
     {
-        if ($schedule->isApproved()) {
+        // Jadwal dibatalkan juga dipertahankan supaya nomor surat tugasnya tetap tercatat.
+        if ($schedule->isApproved() || $schedule->isCancelled()) {
             if (request()->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Jadwal yang sudah disetujui tidak dapat dihapus.'], 403);
             }
@@ -872,73 +873,27 @@ public function keluarkanAsesi(Request $request, Schedule $schedule, Asesmen $as
         'alasan.min'      => 'Alasan minimal 5 karakter.',
     ]);
 
-    // Asesi yang sudah dinilai / bersertifikat tidak boleh dikeluarkan
-    if (in_array($asesmen->status, ['assessed', 'certified', 'certificate_distributed']) || filled($asesmen->result)) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Asesi sudah memiliki hasil asesmen, tidak dapat dikeluarkan dari jadwal.',
-        ], 422);
+    $service = app(\App\Services\KeluarkanAsesiService::class);
+    if ($tolak = $service->alasanTolak($asesmen)) {
+        return response()->json(['success' => false, 'message' => $tolak], 422);
     }
 
-    $ba = $schedule->beritaAcara;
-    if ($ba && $ba->isSigned()) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Berita acara jadwal ini sudah ditandatangani. Tidak dapat mengeluarkan asesi.',
-        ], 422);
-    }
-
-    $statusLama = $asesmen->status;
-    $statusBaru = $asesmen->shouldSkipPayment() ? 'verified' : 'paid'; // sama dengan logika TUK deleteSchedule
-
-    DB::beginTransaction();
     try {
-        $hapusTeori = $asesmen->soalTeoriAsesi()->delete();
-        $hapusObs   = $asesmen->jawabanObservasi()->delete();
-
-        if ($ba) {
-            $ba->asesis()->where('asesmen_id', $asesmen->id)->delete();
-        }
-
-        if ($request->boolean('reset_frak01') && $asesmen->frak01 && $asesmen->frak01->ttd_asesor) {
-            $asesmen->frak01->update([
-                'status'             => 'submitted',
-                'ttd_asesor'         => null,
-                'nama_ttd_asesor'    => null,
-                'tanggal_ttd_asesor' => null,
-            ]);
-        }
-
-        if ($request->boolean('reset_apl02') && $asesmen->apldua
-            && in_array($asesmen->apldua->status, ['verified', 'approved'])) {
-            $asesmen->apldua->update([
-                'status'             => 'submitted',
-                'rekomendasi_asesor' => null,
-                'catatan_asesor'     => null,
-                'ttd_asesor'         => null,
-                'nama_ttd_asesor'    => null,
-                'tanggal_ttd_asesor' => null,
-                'verified_by'        => null,
-                'verified_at'        => null,
-            ]);
-        }
-
-        $asesmen->update([
-            'schedule_id'            => null,
-            'status'                 => $statusBaru,
-            'hadir'                  => true,
-            'assessed_by'            => null,
-            'assessed_at'            => null,
-            'observasi_reopen_until' => null,
-            'observasi_reopen_by'    => null,
-        ]);
-
-        DB::commit();
+        $hasil = $service->keluarkan($asesmen, $request->boolean('reset_frak01'), $request->boolean('reset_apl02'));
     } catch (\Throwable $e) {
-        DB::rollBack();
         Log::error('[JADWAL-KELUARKAN] Gagal', ['asesmen_id' => $asesmen->id, 'error' => $e->getMessage()]);
         return response()->json(['success' => false, 'message' => 'Terjadi kesalahan: ' . $e->getMessage()], 500);
     }
+    $statusLama = $hasil['status_lama'];
+    $statusBaru = $hasil['status_baru'];
+    $hapusTeori = $hasil['soal_teori'];
+    $hapusObs   = $hasil['link_obs'];
+
+    \App\Services\AuditLogger::log('koreksi.keluarkan_jadwal', $asesmen, "Keluarkan {$asesmen->full_name} dari jadwal #{$schedule->id}", [
+        'sebelum' => ['status' => $statusLama, 'schedule_id' => $schedule->id],
+        'sesudah' => ['status' => $statusBaru, 'schedule_id' => null],
+        'alasan'  => $request->alasan,
+    ]);
 
     Log::info('[JADWAL-KELUARKAN] Asesi dikeluarkan dari jadwal', [
         'schedule_id'  => $schedule->id,

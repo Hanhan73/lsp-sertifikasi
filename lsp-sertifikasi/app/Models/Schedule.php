@@ -46,12 +46,17 @@ class Schedule extends Model
         'foto_uploaded_at',
         // Catatan asesor
         'catatan_asesor',
+        // Pembatalan (Koreksi Data super admin)
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
     ];
 
     protected $casts = [
         'assessment_date'         => 'date',
         'approved_at'             => 'datetime',
         'rejected_at'             => 'datetime',
+        'cancelled_at'            => 'datetime',
         'assigned_at'             => 'datetime',
         'assessment_start'        => 'boolean',
         'daftar_hadir_signed_at'  => 'datetime',
@@ -214,12 +219,23 @@ public function resolveInstitutionName(): ?string
         return $this->approval_status === 'rejected';
     }
 
+    public function isCancelled(): bool
+    {
+        return $this->approval_status === 'cancelled';
+    }
+
+    public function cancelledBy()
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
     public function getApprovalStatusLabelAttribute(): string
     {
         return [
             'pending_approval' => 'Menunggu Persetujuan',
             'approved'         => 'Disetujui',
             'rejected'         => 'Ditolak',
+            'cancelled'        => 'Dibatalkan',
         ][$this->approval_status] ?? $this->approval_status;
     }
 
@@ -229,6 +245,7 @@ public function resolveInstitutionName(): ?string
             'pending_approval' => 'warning',
             'approved'         => 'success',
             'rejected'         => 'danger',
+            'cancelled'        => 'dark',
         ][$this->approval_status] ?? 'secondary';
     }
 
@@ -323,6 +340,12 @@ public function resolveInstitutionName(): ?string
     }
 
     /** Jadwal simulasi = TUK-nya milik akun dummy. Dikecualikan dari SK, honor, keuangan, Direktur. */
+    /** Sembunyikan jadwal yang dibatalkan lewat Koreksi Data. */
+    public function scopeBelumBatal($query)
+    {
+        return $query->where('approval_status', '!=', 'cancelled');
+    }
+
     public function scopeBukanDummy($query)
     {
         return $query->whereDoesntHave('tuk.user', fn($u) => $u->where('is_dummy', true));

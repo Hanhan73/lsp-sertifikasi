@@ -175,6 +175,11 @@ $pendingPayments = \App\Models\Payment::where('status', 'pending')->count();
     <i class="bi bi-people-fill"></i> Kelola Akun
 </a>
 
+<a href="{{ route('super-admin.koreksi.index') }}"
+    class="nav-link {{ Str::startsWith($route, 'super-admin.koreksi') ? 'active' : '' }}">
+    <i class="bi bi-wrench-adjustable-circle"></i> Koreksi Data
+</a>
+
 <a href="{{ route('super-admin.audit.index') }}"
     class="nav-link {{ Str::startsWith($route, 'super-admin.audit') ? 'active' : '' }}">
     <i class="bi bi-journal-text"></i> Audit Log

@@ -316,6 +316,7 @@ class TukController extends Controller
 
         $scheduled = Schedule::with(['asesmens.user', 'asesmens.skema', 'tuk', 'skema'])
             ->where('tuk_id', $tuk->id)
+            ->belumBatal()
             ->orderBy('assessment_date', 'asc')
             ->get();
 
@@ -464,6 +465,10 @@ class TukController extends Controller
             abort(403);
         }
 
+        if ($schedule->isApproved() || $schedule->isCancelled()) {
+            return redirect()->back()->with('error', 'Jadwal yang sudah disetujui Direktur tidak dapat dihapus. Hubungi admin LSP.');
+        }
+
         DB::beginTransaction();
         try {
             foreach ($schedule->asesmens as $asesmen) {
@@ -493,6 +498,10 @@ class TukController extends Controller
 
         if ($schedule->tuk_id != $tuk->id) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        if ($schedule->isApproved() || $schedule->isCancelled()) {
+            return response()->json(['success' => false, 'message' => 'Jadwal yang sudah disetujui Direktur tidak dapat dihapus. Hubungi admin LSP.'], 422);
         }
 
         DB::beginTransaction();
@@ -528,6 +537,10 @@ class TukController extends Controller
 
         if ($schedule->tuk_id != $tuk->id) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        if ($schedule->isApproved() || $schedule->isCancelled()) {
+            return response()->json(['success' => false, 'message' => 'Jadwal yang sudah disetujui Direktur tidak dapat diubah. Hubungi admin LSP.'], 422);
         }
 
         $request->validate([

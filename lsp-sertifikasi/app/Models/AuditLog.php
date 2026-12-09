@@ -39,6 +39,14 @@ class AuditLog extends Model
         'sk.setujui'              => 'Setujui SK Hasil Ujikom',
         'honor.bayar'             => 'Buat pembayaran honor',
         'sertifikat.distribusi'   => 'Distribusi sertifikat',
+        'koreksi.skema'           => 'Koreksi: ganti skema',
+        'koreksi.batch'           => 'Koreksi: pindah batch',
+        'koreksi.jenis'           => 'Koreksi: ubah jenis pendaftaran',
+        'koreksi.tuk'             => 'Koreksi: ganti TUK',
+        'koreksi.buka_dokumen'    => 'Koreksi: buka kembali dokumen',
+        'koreksi.keluarkan_jadwal'=> 'Keluarkan asesi dari jadwal',
+        'koreksi.ubah_jadwal'     => 'Koreksi: ubah jadwal disetujui',
+        'koreksi.batal_jadwal'    => 'Koreksi: batalkan jadwal',
     ];
 
     public function user()

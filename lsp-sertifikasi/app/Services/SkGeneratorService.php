@@ -11,7 +11,9 @@ class SkGeneratorService
     {
         $count = Schedule::whereYear('approved_at', now()->year)
             ->whereMonth('approved_at', now()->month)
-            ->where('approval_status', 'approved')
+            // Jadwal yang dibatalkan tetap memegang nomornya, jadi ikut dihitung
+            // supaya nomor berikutnya tidak dobel.
+            ->whereIn('approval_status', ['approved', 'cancelled'])
             ->count();
 
         $months = [

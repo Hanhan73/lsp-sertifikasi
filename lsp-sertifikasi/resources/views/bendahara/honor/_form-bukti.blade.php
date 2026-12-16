@@ -78,7 +78,7 @@
             <input type="number" name="deduction_amount"
                    class="form-control @error('deduction_amount') is-invalid @enderror"
                    value="{{ old('deduction_amount') }}"
-                   min="1000" step="1000" placeholder="0">
+                   min="1000" step="1" placeholder="0">
         </div>
         <div class="form-text deduction-max-label">
             @if(old('deduction_receivable_id'))

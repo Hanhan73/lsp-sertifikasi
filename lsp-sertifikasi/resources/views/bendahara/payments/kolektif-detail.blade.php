@@ -214,7 +214,7 @@
                                            class="form-control harga-satuan"
                                            data-jumlah="{{ $item['jumlah'] }}" data-index="{{ $i }}"
                                            value="{{ old('items.'.$i.'.harga_satuan', $item['harga_satuan']) }}"
-                                           min="0" step="1000" required>
+                                           min="0" step="1" required>
                                 </div>
                             </td>
                             <td class="text-end">
@@ -529,7 +529,7 @@
                     <div class="input-group">
                         <span class="input-group-text">Rp</span>
                         <input type="number" name="amount" class="form-control"
-                            max="{{ $sisaTagihan }}" min="0" step="1000"
+                            max="{{ $sisaTagihan }}" min="0" step="1"
                             value="{{ $sisaTagihan }}" required>
                     </div>
                 </div>

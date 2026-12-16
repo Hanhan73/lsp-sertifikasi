@@ -75,7 +75,7 @@
                         <div class="col-md-4">
                             <label class="form-label">Biaya (Rp) *</label>
                             <input type="number" name="fee" class="form-control @error('fee') is-invalid @enderror"
-                                value="{{ old('fee', $skema->fee) }}" min="0" step="1000" required>
+                                value="{{ old('fee', $skema->fee) }}" min="0" step="1" required>
                             @error('fee')
                             <div class="invalid-feedback">{{ $message }}</div>
                             @enderror

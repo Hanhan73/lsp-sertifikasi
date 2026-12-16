@@ -78,12 +78,19 @@ class DummyCheckpointService
         $target = array_search($checkpoint, array_keys(self::CHECKPOINTS), true);
         $sampai = fn(string $cp) => array_search($cp, array_keys(self::CHECKPOINTS), true) <= $target;
 
-        $asesmen = DB::transaction(function () use ($jenis, $skemaId, $admin, $asesi, $tuk, $asesor, $asesorUser, $sampai) {
+        $asesmen = DB::transaction(function () use ($jenis, $checkpoint, $skemaId, $admin, $asesi, $tuk, $asesor, $asesorUser, $sampai) {
             $this->reset->reset('asesi_' . $jenis);
 
-            // Demo tidak boleh tertahan di layar ganti password.
+            // Kolektif di tahap "Terdaftar": layar ganti password pertama kali tetap
+            // muncul, seperti siswa sungguhan yang baru menerima akun dari TUK.
+            // Tahap lain (dan mandiri) melewatinya supaya demo langsung ke intinya.
+            $tampilkanGantiPassword = $jenis === 'kolektif' && $checkpoint === 'terdaftar';
+
             $asesi->refresh(); // reset baru saja mengosongkan password_changed_at & signature
-            $asesi->update(['password_changed_at' => now(), 'signature' => $asesi->signature ?: $this->ttdDummy()]);
+            $asesi->update([
+                'password_changed_at' => $tampilkanGantiPassword ? null : now(),
+                'signature'           => $asesi->signature ?: $this->ttdDummy(),
+            ]);
 
             if (!$sampai('terdaftar')) {
                 return null;

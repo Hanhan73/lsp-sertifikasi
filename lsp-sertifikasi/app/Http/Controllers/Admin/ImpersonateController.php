@@ -28,8 +28,10 @@ class ImpersonateController extends Controller
 
         $admin = $request->user();
 
-        // Demo tidak tertahan di layar ganti password pertama kali.
-        if (!$user->password_changed_at) {
+        // Demo tidak tertahan di layar ganti password pertama kali, kecuali asesi:
+        // untuk asesi, Lompat tahap yang menentukan (kolektif "Terdaftar" sengaja
+        // menampilkan layar ganti password).
+        if (!$user->password_changed_at && $user->role !== 'asesi') {
             $user->forceFill(['password_changed_at' => now()])->save();
         }
 

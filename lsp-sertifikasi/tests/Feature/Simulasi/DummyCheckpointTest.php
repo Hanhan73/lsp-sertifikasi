@@ -53,7 +53,11 @@ class DummyCheckpointTest extends TestCase
         $this->assertSame($d['tukModel']->id, $a->tuk_id);
         $this->assertTrue($a->skip_payment);
         $this->assertSame($jenis === 'kolektif', (bool) $a->is_collective);
-        $this->assertNotNull($d[$jenis]->fresh()->password_changed_at);
+        // Hanya kolektif "Terdaftar" yang menampilkan layar ganti password pertama kali.
+        $this->assertSame(
+            $jenis === 'kolektif' && $cp === 'terdaftar',
+            $d[$jenis]->fresh()->isFirstLogin(),
+        );
 
         $idx = array_search($cp, array_keys(DummyCheckpointService::CHECKPOINTS));
         if ($idx >= 2) {
@@ -134,5 +138,36 @@ class DummyCheckpointTest extends TestCase
         $this->makeDummyAccounts();
         $this->expectException(\InvalidArgumentException::class);
         $this->svc()->lompat('mandiri', 'ngawur', $this->makeSkemaWithElemens()->id, $this->makeAdmin());
+    }
+
+    public function test_kolektif_terdaftar_wajib_ganti_password_saat_login(): void
+    {
+        $d = $this->makeDummyAccounts();
+        $this->svc()->lompat('kolektif', 'terdaftar', $this->makeSkemaWithElemens()->id, $this->makeAdmin());
+        \Illuminate\Support\Facades\Auth::logout();
+
+        // Login manual dengan password dummy → diarahkan ke ganti password.
+        $this->post(route('login'), ['email' => $d['kolektif']->email, 'password' => 'dummy123'])
+            ->assertRedirect(route('asesi.first-login'));
+        $this->get(route('asesi.dashboard'))->assertRedirect(route('asesi.first-login'));
+
+        $this->post(route('asesi.first-login.update'), ['password' => 'rahasia123', 'password_confirmation' => 'rahasia123'])
+            ->assertRedirect(route('asesi.dashboard'));
+        $this->assertFalse($d['kolektif']->fresh()->isFirstLogin());
+
+        // Lompat lagi mengembalikan password ke dummy123 dan layar ganti password muncul lagi.
+        $this->svc()->lompat('kolektif', 'terdaftar', $this->makeSkemaWithElemens()->id, $this->makeAdmin());
+        $this->assertTrue($d['kolektif']->fresh()->isFirstLogin());
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('dummy123', $d['kolektif']->fresh()->password));
+    }
+
+    public function test_login_sebagai_kolektif_terdaftar_menampilkan_ganti_password(): void
+    {
+        $d = $this->makeDummyAccounts();
+        $admin = $this->makeAdmin();
+        $this->svc()->lompat('kolektif', 'terdaftar', $this->makeSkemaWithElemens()->id, $admin);
+
+        $this->actingAs($admin)->post(route('admin.simulasi.impersonate', $d['kolektif']));
+        $this->get(route('asesi.dashboard'))->assertRedirect(route('asesi.first-login'));
     }
 }

@@ -7,6 +7,8 @@ use App\Models\Asesmen;
 use App\Models\Schedule;
 use App\Models\Skema;
 use App\Models\Tuk;
+use App\Services\DataAsesiForm;
+use App\Services\DataAsesiService;
 use App\Services\KoreksiDataService;
 use App\Services\KoreksiPratinjau;
 use Illuminate\Http\JsonResponse;
@@ -70,6 +72,40 @@ class KoreksiDataController extends Controller
         return view('super-admin.koreksi.asesi', compact('asesmen', 'skemas', 'tuks', 'batches', 'tukNama', 'skemaNama'));
     }
 
+    /** Ubah semua data asesi, per bagian. */
+    public function data(Asesmen $asesmen, DataAsesiForm $form, DataAsesiService $data, string $bagian = 'biodata')
+    {
+        abort_unless(isset(DataAsesiForm::BAGIAN[$bagian]), 404);
+        $asesmen->load(['user', 'tuk', 'skema']);
+
+        $fields = $form->fields($asesmen, $bagian);
+
+        return view('super-admin.koreksi.data', [
+            'asesmen' => $asesmen,
+            'bagian'  => $bagian,
+            'fields'  => $fields,
+            'versi'   => $data->versi($fields),
+        ]);
+    }
+
+    public function dataPratinjau(Request $request, Asesmen $asesmen, string $bagian, DataAsesiService $data): JsonResponse
+    {
+        return response()->json($data->cek($asesmen, ...$this->masukanData($request, $bagian))->toArray());
+    }
+
+    public function dataSimpan(Request $request, Asesmen $asesmen, string $bagian, DataAsesiService $data): JsonResponse
+    {
+        $alasan = $this->alasan($request);
+
+        try {
+            $data->simpan($asesmen, ...$this->masukanData($request, $bagian), alasan: $alasan);
+        } catch (RuntimeException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Data asesi berhasil diubah dan tercatat di Audit Log.']);
+    }
+
     public function jadwal(Schedule $schedule)
     {
         $schedule->load(['tuk', 'skema', 'asesor', 'asesmens', 'cancelledBy']);
@@ -85,12 +121,7 @@ class KoreksiDataController extends Controller
 
     public function jalankan(Request $request): JsonResponse
     {
-        $alasan = $request->validate([
-            'alasan' => 'required|string|min:10|max:500',
-        ], [
-            'alasan.required' => 'Alasan koreksi wajib diisi.',
-            'alasan.min'      => 'Alasan minimal 10 karakter.',
-        ])['alasan'];
+        $alasan = $this->alasan($request);
 
         $aksi = $request->input('aksi');
         abort_unless(in_array($aksi, [...self::AKSI_ASESI, ...self::AKSI_JADWAL], true), 422, 'Aksi tidak dikenal.');
@@ -146,6 +177,28 @@ class KoreksiDataController extends Controller
             'buka_dokumen'  => $this->svc->cekBukaDokumen($a, $request->boolean('apl02'), $request->boolean('frak01')),
             'keluarkan'     => $this->svc->cekKeluarkan($a),
         };
+    }
+
+    private function alasan(Request $request): string
+    {
+        return $request->validate([
+            'alasan' => 'required|string|min:10|max:500',
+        ], [
+            'alasan.required' => 'Alasan koreksi wajib diisi.',
+            'alasan.min'      => 'Alasan minimal 10 karakter.',
+        ])['alasan'];
+    }
+
+    private function masukanData(Request $request, string $bagian): array
+    {
+        abort_unless(isset(DataAsesiForm::BAGIAN[$bagian]), 404);
+
+        return [
+            'bagian'  => $bagian,
+            'input'   => array_replace((array) $request->input('d', []), (array) $request->file('d', [])),
+            'versi'   => (string) $request->input('versi'),
+            'samakan' => $request->boolean('samakan'),
+        ];
     }
 
     private function asesmen(Request $request): Asesmen

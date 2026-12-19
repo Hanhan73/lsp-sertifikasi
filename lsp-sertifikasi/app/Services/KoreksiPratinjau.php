@@ -5,10 +5,11 @@ namespace App\Services;
 /** Hasil cek sebuah koreksi: apa yang akan berubah, atau kenapa ditolak. */
 final class KoreksiPratinjau
 {
-    /** @param string[] $dampak  @param string[] $tolak */
+    /** @param string[] $dampak  @param string[] $tolak  @param string[] $peringatan */
     public function __construct(
         public array $dampak = [],
         public array $tolak = [],
+        public array $peringatan = [],
     ) {}
 
     public function boleh(): bool
@@ -18,6 +19,6 @@ final class KoreksiPratinjau
 
     public function toArray(): array
     {
-        return ['boleh' => $this->boleh(), 'dampak' => $this->dampak, 'tolak' => $this->tolak];
+        return ['boleh' => $this->boleh(), 'dampak' => $this->dampak, 'tolak' => $this->tolak, 'peringatan' => $this->peringatan];
     }
 }

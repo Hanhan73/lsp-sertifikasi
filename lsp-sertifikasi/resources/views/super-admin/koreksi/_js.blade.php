@@ -1,3 +1,4 @@
+{{-- Form dengan data-url-pratinjau/data-url-simpan dikirim multipart (bisa membawa berkas). --}}
 {{-- Alur bersama: Pratinjau → (dampak / alasan ditolak) → isi alasan → Jalankan. --}}
 <script>
 (function () {
@@ -7,8 +8,8 @@
     const kirim = async (url, body) => {
         const r = await fetch(url, {
             method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify(body),
+            headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json', ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }) },
+            body: body instanceof FormData ? body : JSON.stringify(body),
         });
         const data = await r.json().catch(() => ({}));
         if (!r.ok) {
@@ -18,6 +19,7 @@
     };
 
     const ambilData = (form) => {
+        if (form.dataset.urlSimpan) return new FormData(form);
         const data = {};
         new FormData(form).forEach((v, k) => { data[k] = v; });
         form.querySelectorAll('input[type=checkbox]').forEach((c) => { data[c.name] = c.checked; });
@@ -32,7 +34,7 @@
 
             let p;
             try {
-                p = await kirim(@json(route('super-admin.koreksi.pratinjau')), body);
+                p = await kirim(form.dataset.urlPratinjau || @json(route('super-admin.koreksi.pratinjau')), body);
             } catch (err) {
                 return Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
             }
@@ -47,7 +49,10 @@
             const hasil = await Swal.fire({
                 title: judul,
                 html: '<div class="text-start small"><div class="fw-semibold mb-1">Yang akan terjadi:</div><ul>'
-                    + p.dampak.map((d) => `<li>${esc(d)}</li>`).join('') + '</ul></div>',
+                    + p.dampak.map((d) => `<li>${esc(d)}</li>`).join('') + '</ul>'
+                    + ((p.peringatan || []).length ? '<div class="alert alert-warning py-2 mb-0"><div class="fw-semibold">Perhatikan:</div><ul class="mb-0">'
+                        + p.peringatan.map((d) => `<li>${esc(d)}</li>`).join('') + '</ul></div>' : '')
+                    + '</div>',
                 input: 'textarea',
                 inputLabel: 'Alasan koreksi (wajib, tercatat di Audit Log)',
                 inputPlaceholder: 'Contoh: permintaan Pak Aziz via WA 10/12, peserta salah pilih skema',
@@ -55,8 +60,12 @@
                 showCancelButton: true, confirmButtonText: 'Jalankan koreksi', cancelButtonText: 'Batal',
                 confirmButtonColor: '#dc3545', width: 640,
                 showLoaderOnConfirm: true,
-                preConfirm: (alasan) => kirim(@json(route('super-admin.koreksi.jalankan')), { ...body, alasan })
-                    .catch((err) => Swal.showValidationMessage(err.message)),
+                preConfirm: (alasan) => {
+                    let isi = { ...body, alasan };
+                    if (body instanceof FormData) { body.set('alasan', alasan); isi = body; }
+                    return kirim(form.dataset.urlSimpan || @json(route('super-admin.koreksi.jalankan')), isi)
+                        .catch((err) => Swal.showValidationMessage(err.message));
+                },
                 allowOutsideClick: () => !Swal.isLoading(),
             });
 

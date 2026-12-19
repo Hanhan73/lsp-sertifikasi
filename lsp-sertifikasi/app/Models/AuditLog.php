@@ -39,6 +39,7 @@ class AuditLog extends Model
         'sk.setujui'              => 'Setujui SK Hasil Ujikom',
         'honor.bayar'             => 'Buat pembayaran honor',
         'sertifikat.distribusi'   => 'Distribusi sertifikat',
+        'koreksi.data_asesi'      => 'Koreksi: ubah data asesi',
         'koreksi.skema'           => 'Koreksi: ganti skema',
         'koreksi.batch'           => 'Koreksi: pindah batch',
         'koreksi.jenis'           => 'Koreksi: ubah jenis pendaftaran',

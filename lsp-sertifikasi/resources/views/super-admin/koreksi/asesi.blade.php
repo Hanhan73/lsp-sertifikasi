@@ -47,6 +47,21 @@
     </div>
 </div>
 
+@unless($a->isDummy())
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <h6 class="mb-1">Ubah semua data asesi</h6>
+        <div class="text-muted small mb-2">Pilih bagian yang mau diubah.</div>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach(\App\Services\DataAsesiForm::BAGIAN as $key => [$nama, $ikon])
+            <a href="{{ route('super-admin.koreksi.data', [$a, $key]) }}" class="btn btn-sm btn-outline-primary"><i class="bi {{ $ikon }} me-1"></i>{{ $nama }}</a>
+            @endforeach
+        </div>
+    </div>
+</div>
+<h6 class="text-muted mb-2">Pindah skema, batch, TUK, dan jadwal</h6>
+@endunless
+
 @if($terjadwal)
 <div class="alert alert-warning small">
     <i class="bi bi-lock me-1"></i>

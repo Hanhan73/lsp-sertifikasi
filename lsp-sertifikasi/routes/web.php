@@ -558,6 +558,9 @@ Route::middleware(['auth', 'role:admin', 'super.admin'])->prefix('super-admin')-
     Route::controller(\App\Http\Controllers\SuperAdmin\KoreksiDataController::class)->prefix('koreksi')->name('koreksi.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/asesi/{asesmen}', 'asesi')->name('asesi');
+        Route::get('/asesi/{asesmen}/data/{bagian?}', 'data')->name('data');
+        Route::post('/asesi/{asesmen}/data/{bagian}/pratinjau', 'dataPratinjau')->name('data.pratinjau');
+        Route::post('/asesi/{asesmen}/data/{bagian}', 'dataSimpan')->name('data.simpan');
         Route::get('/jadwal/{schedule}', 'jadwal')->name('jadwal');
         Route::post('/pratinjau', 'pratinjau')->name('pratinjau');
         Route::post('/jalankan', 'jalankan')->name('jalankan');

@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\BiayaOperasional;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use App\Services\AuditLogger;
 use App\Services\JournalService;
 
 class BiayaOperasionalController extends Controller
@@ -56,8 +56,8 @@ class BiayaOperasionalController extends Controller
             'tipe_penerima'   => 'required|in:asesor,manual',
             'asesor_id'       => 'nullable|exists:asesors,id',
             'nama_penerima'   => 'required|string|max:255',
-            'tarif'           => 'required|integer|min:1',
-            'jumlah'          => 'required|integer|min:1',
+            'tarif'           => 'required|integer|min:1|max:1000000000',
+            'jumlah'          => 'required|integer|min:1|max:100000',
             'keterangan'      => 'nullable|string|max:1000',
             'bukti_transaksi' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:3072', // gambar atau PDF
             'bukti_kegiatan'  => 'nullable|image|mimes:jpg,jpeg,png|max:3072',
@@ -80,17 +80,20 @@ class BiayaOperasionalController extends Controller
         try {
             // Data + jurnal dalam satu transaksi: tidak boleh ada biaya tanpa jurnal
             // (laporan keuangan membaca beban operasional dari jurnal akun 5-002).
-            DB::transaction(function () use ($validated) {
+            $biaya = DB::transaction(function () use ($validated) {
                 $biaya = BiayaOperasional::create($validated);
                 app(JournalService::class)->jurnalBiayaOperasional($biaya);
+                return $biaya;
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($fileBaru);
-            Log::error('Gagal simpan biaya operasional + jurnal: ' . $e->getMessage());
+            report($e);
 
             return back()->withInput()->with('error',
-                'Biaya operasional TIDAK disimpan karena jurnal gagal dibuat: ' . $e->getMessage());
+                'Biaya operasional TIDAK disimpan karena jurnal gagal dibuat. ' . $this->alasanGagal($e));
         }
+
+        AuditLogger::log('biaya_ops.tambah', $biaya, "Tambah biaya operasional {$biaya->nomor}", $this->ringkas($biaya));
 
         return redirect()->route('bendahara.biaya-operasional.index')
             ->with('success', 'Biaya operasional berhasil ditambahkan dan dicatat di jurnal.');
@@ -110,8 +113,8 @@ class BiayaOperasionalController extends Controller
             'tipe_penerima'   => 'required|in:asesor,manual',
             'asesor_id'       => 'nullable|exists:asesors,id',
             'nama_penerima'   => 'required|string|max:255',
-            'tarif'           => 'required|integer|min:1',
-            'jumlah'          => 'required|integer|min:1',
+            'tarif'           => 'required|integer|min:1|max:1000000000',
+            'jumlah'          => 'required|integer|min:1|max:100000',
             'keterangan'      => 'nullable|string|max:1000',
             'bukti_transaksi' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:3072', // gambar atau PDF
             'bukti_kegiatan'  => 'nullable|image|mimes:jpg,jpeg,png|max:3072',
@@ -130,6 +133,7 @@ class BiayaOperasionalController extends Controller
             $request->hasFile('bukti_kegiatan') ? $biayaOperasional->bukti_kegiatan : null,
         ]));
         $fileBaru = $this->simpanBukti($request, $validated);
+        $sebelum  = $this->ringkas($biayaOperasional);
 
         try {
             // Jurnal dibuat ulang supaya nominal & tanggal di laporan ikut perubahan.
@@ -141,13 +145,17 @@ class BiayaOperasionalController extends Controller
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($fileBaru);
-            Log::error("Gagal ubah biaya operasional #{$biayaOperasional->id}: " . $e->getMessage());
+            report($e);
 
             return back()->withInput()->with('error',
-                'Perubahan TIDAK disimpan karena jurnal gagal diperbarui: ' . $e->getMessage());
+                'Perubahan TIDAK disimpan karena jurnal gagal diperbarui. ' . $this->alasanGagal($e));
         }
 
         Storage::disk('public')->delete($fileLama);
+        AuditLogger::log('biaya_ops.ubah', $biayaOperasional, "Ubah biaya operasional {$biayaOperasional->nomor}", [
+            'sebelum' => $sebelum,
+            'sesudah' => $this->ringkas($biayaOperasional->fresh()),
+        ]);
 
         return redirect()->route('bendahara.biaya-operasional.index')
             ->with('success', 'Biaya operasional berhasil diperbarui beserta jurnalnya.');
@@ -160,16 +168,51 @@ class BiayaOperasionalController extends Controller
     {
         $file  = array_values(array_filter([$biayaOperasional->bukti_transaksi, $biayaOperasional->bukti_kegiatan]));
         $nomor = $biayaOperasional->nomor;
+        $data  = $this->ringkas($biayaOperasional);
 
-        DB::transaction(function () use ($biayaOperasional) {
+        DB::transaction(function () use ($biayaOperasional, &$data) {
+            $data['jurnal_dihapus'] = \App\Models\JournalEntry::where('ref_type', BiayaOperasional::class)
+                ->where('ref_id', $biayaOperasional->id)->pluck('nomor')->all();
             app(JournalService::class)->hapusJurnal(BiayaOperasional::class, $biayaOperasional->id);
             $biayaOperasional->delete();
         });
 
         Storage::disk('public')->delete($file);
+        // Dicatat setelah dihapus: subjek sudah tidak ada, jadi semua nilai disimpan di properties.
+        AuditLogger::log('biaya_ops.hapus', null, "Hapus biaya operasional {$nomor} beserta jurnalnya", $data);
 
         return redirect()->route('bendahara.biaya-operasional.index')
             ->with('success', "Biaya operasional {$nomor} beserta jurnalnya berhasil dihapus.");
+    }
+
+    /** Nilai penting untuk audit log */
+    private function ringkas(BiayaOperasional $b): array
+    {
+        return [
+            'id'            => $b->id,
+            'nomor'         => $b->nomor,
+            'tanggal'       => $b->tanggal?->toDateString(),
+            'uraian'        => $b->uraian,
+            'nama_penerima' => $b->nama_penerima,
+            'asesor_id'     => $b->asesor_id,
+            'tarif'         => $b->tarif,
+            'jumlah'        => $b->jumlah,
+            'total'         => $b->total,
+        ];
+    }
+
+    /**
+     * Alasan gagal untuk ditampilkan ke user. Pesan dari jurnal (akun tidak ada, tidak balance)
+     * aman & berguna; error lain (mis. SQL) tidak ditampilkan — detailnya ada di log (report()).
+     */
+    private function alasanGagal(\Throwable $e): string
+    {
+        if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpException || $e instanceof \RuntimeException
+            && !$e instanceof \Illuminate\Database\QueryException) {
+            return $e->getMessage();
+        }
+
+        return 'Terjadi kesalahan sistem; detail tercatat di log server. Silakan hubungi admin.';
     }
 
     /**

@@ -276,7 +276,8 @@ class HonorAsesorController extends Controller
             \App\Models\JournalEntry::whereIn('id', $entries)->delete();
 
             try {
-                app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']));
+                // Tetap di tanggal kwitansi, bukan tanggal edit
+                app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']), $honor->tanggal_kwitansi?->toDateString());
             } catch (\Exception $e) {
                 // Jurnal lama ada → wajib terbentuk lagi; batalkan semua perubahan.
                 if ($adaJurnal) {

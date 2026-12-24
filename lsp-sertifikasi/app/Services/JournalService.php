@@ -111,13 +111,13 @@ class JournalService
      * Dr. 1-003 Piutang Asesi
      *     Cr. 4-001 Pendapatan Sertifikasi
      */
-    public function jurnalPiutangAsesi(Payment $payment): JournalEntry
+    public function jurnalPiutangAsesi(Payment $payment, ?string $tanggal = null): JournalEntry
     {
         $nama  = $payment->asesmen->full_name ?? 'Asesi';
         $skema = $payment->asesmen->skema->name ?? '-';
 
         return $this->createJournal(
-            tanggal: now()->toDateString(),
+            tanggal: $tanggal ?? now()->toDateString(),
             keterangan: "Piutang sertifikasi — {$nama} ({$skema})",
             lines: [
                 [
@@ -284,12 +284,12 @@ class JournalService
      * Dr. 1-002 Bank
      *     Cr. 1-003 Piutang Asesi
      */
-    public function jurnalPiutangLunas(Payment $payment): JournalEntry
+    public function jurnalPiutangLunas(Payment $payment, ?string $tanggal = null): JournalEntry
     {
         $nama = $payment->asesmen->full_name ?? 'Asesi';
 
         return $this->createJournal(
-            tanggal: now()->toDateString(),
+            tanggal: $tanggal ?? now()->toDateString(),
             keterangan: "Pelunasan piutang sertifikasi — {$nama}",
             lines: [
                 [
@@ -316,7 +316,7 @@ class JournalService
      * Dr. 5-001 Beban Honor
      *     Cr. 2-001 Utang Honor Asesor
      */
-    public function jurnalHonorDibuat(HonorPayment $honor): JournalEntry
+    public function jurnalHonorDibuat(HonorPayment $honor, ?string $tanggal = null): JournalEntry
     {
         $nama = $honor->asesor->nama ?? 'Asesor';
 
@@ -349,7 +349,7 @@ class JournalService
             ]];
 
         return $this->createJournal(
-            tanggal: now()->toDateString(),
+            tanggal: $tanggal ?? now()->toDateString(),
             keterangan: "Pengakuan beban honor asesor — {$nama} ({$honor->nomor_kwitansi})",
             lines: [
                 ...$bebanLines,

@@ -17,6 +17,12 @@ use App\Services\JournalService;
 
 class HonorAsesorController extends Controller
 {
+    private const TANPA_UANG_HARIAN = [
+        'uang_harian_per_hari' => null,
+        'uang_harian_hari'     => null,
+        'uang_harian'          => 0,
+    ];
+
     /**
      * List asesor yang punya berita acara (jadwal selesai).
      */
@@ -121,6 +127,9 @@ class HonorAsesorController extends Controller
             'schedule_ids.min'      => 'Pilih minimal 1 jadwal.',
         ]);
 
+        // Uang harian opsional per jadwal (dicentang bendahara) — divalidasi sebelum transaksi
+        $uangHarian = $this->uangHarianDari($request, array_map('intval', $request->schedule_ids));
+
         DB::beginTransaction();
         try {
             $schedules = Schedule::whereIn('id', $request->schedule_ids)
@@ -161,14 +170,15 @@ class HonorAsesorController extends Controller
                 }
 
                 $subtotal  = $jumlahAsesi * $honorPerAsesi;
-                $total    += $subtotal;
+                $harian    = $uangHarian[$schedule->id] ?? self::TANPA_UANG_HARIAN;
+                $total    += $subtotal + $harian['uang_harian'];
 
                 $details[] = [
                     'schedule_id'     => $schedule->id,
                     'jumlah_asesi'    => $jumlahAsesi,
                     'honor_per_asesi' => $honorPerAsesi,
                     'subtotal'        => $subtotal,
-                ];
+                ] + $harian;
             }
 
             $honor = HonorPayment::create([
@@ -180,14 +190,15 @@ class HonorAsesorController extends Controller
                 'dibuat_oleh'      => Auth::id(),
             ]);
 
+            foreach ($details as $d) {
+                HonorPaymentDetail::create(array_merge(['honor_payment_id' => $honor->id], $d));
+            }
+
+            // Setelah detail tersimpan: jurnal membaca uang harian dari detail
             try {
                 app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']));
             } catch (\Exception $e) {
                 \Log::warning('Gagal buat jurnal honor dibuat: ' . $e->getMessage());
-            }
-
-            foreach ($details as $d) {
-                HonorPaymentDetail::create(array_merge(['honor_payment_id' => $honor->id], $d));
             }
 
             DB::commit();
@@ -233,6 +244,109 @@ class HonorAsesorController extends Controller
             ->get();
 
         return view('bendahara.honor.payment', compact('honor', 'hutangAsesor', 'coaOptions'));
+    }
+
+    /**
+     * Ubah uang harian kwitansi yang masih menunggu pembayaran (belum ada bukti & belum ada potongan).
+     * Total kwitansi dihitung ulang dan jurnal pengakuan beban dibuat ulang mengikuti total baru.
+     */
+    public function updateUangHarian(Request $request, HonorPayment $honor)
+    {
+        if (!$honor->can_edit_uang_harian) {
+            return back()->with('error', 'Uang harian hanya bisa diubah selama kwitansi masih menunggu pembayaran, '
+                . 'belum ada bukti transfer, dan belum ada potongan cicilan.');
+        }
+
+        $details    = $honor->details()->get();
+        $uangHarian = $this->uangHarianDari($request, $details->pluck('schedule_id')->all(), 'edit_uang_harian');
+
+        DB::transaction(function () use ($honor, $details, $uangHarian) {
+            foreach ($details as $detail) {
+                $detail->update($uangHarian[$detail->schedule_id] ?? self::TANPA_UANG_HARIAN);
+            }
+
+            $totalLama = (float) $honor->total;
+            $honor->update(['total' => $details->sum(fn ($d) => (int) $d->subtotal + (int) $d->uang_harian)]);
+
+            // Jurnal pengakuan beban ikut total baru: hapus yang lama, buat ulang.
+            $refType = HonorPayment::class . '_dibuat';
+            $entries = \App\Models\JournalEntry::where('ref_type', $refType)->where('ref_id', $honor->id)->pluck('id');
+            $adaJurnal = $entries->isNotEmpty();
+            \App\Models\JournalEntryLine::whereIn('journal_entry_id', $entries)->delete();
+            \App\Models\JournalEntry::whereIn('id', $entries)->delete();
+
+            try {
+                app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']));
+            } catch (\Exception $e) {
+                // Jurnal lama ada → wajib terbentuk lagi; batalkan semua perubahan.
+                if ($adaJurnal) {
+                    throw $e;
+                }
+                \Log::warning('Gagal buat jurnal honor (edit uang harian): ' . $e->getMessage());
+            }
+
+            \App\Services\AuditLogger::log('honor.uang_harian', $honor, "Ubah uang harian kwitansi {$honor->nomor_kwitansi}", [
+                'total_lama' => $totalLama,
+                'total_baru' => (float) $honor->total,
+            ]);
+        });
+
+        return redirect()
+            ->route('bendahara.honor.payment.show', $honor)
+            ->with('success', 'Uang harian berhasil diperbarui. Total kwitansi kini Rp '
+                . number_format((float) $honor->fresh()->total, 0, ',', '.') . '.');
+    }
+
+    /**
+     * Baca isian uang harian per jadwal dari request:
+     *   uang_harian[{schedule_id}]          = 1 jika dicentang
+     *   uang_harian_per_hari[{schedule_id}] = nominal per hari (boleh berformat "500.000")
+     *   uang_harian_hari[{schedule_id}]     = jumlah hari (1–max)
+     * Hasil: [schedule_id => ['uang_harian_per_hari', 'uang_harian_hari', 'uang_harian']] hanya untuk yang dicentang.
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    private function uangHarianDari(Request $request, array $scheduleIds, ?string $errorBag = null): array
+    {
+        $dicentang = (array) $request->input('uang_harian', []);
+        $perHari   = (array) $request->input('uang_harian_per_hari', []);
+        $hari      = (array) $request->input('uang_harian_hari', []);
+        $maxHari   = (int) config('honor.uang_harian_max_hari', 31);
+
+        $hasil  = [];
+        $errors = [];
+
+        foreach ($scheduleIds as $id) {
+            if (empty($dicentang[$id])) {
+                continue;
+            }
+
+            $nominalRaw = preg_replace('/\D/', '', (string) ($perHari[$id] ?? ''));
+            $nominal    = $nominalRaw === '' ? 0 : (int) $nominalRaw;
+            $jumlahHari = filter_var($hari[$id] ?? 1, FILTER_VALIDATE_INT);
+
+            if ($nominal < 1 || $nominal > 100_000_000) {
+                $errors["uang_harian_per_hari.{$id}"] = 'Nominal uang harian wajib diisi (Rp 1 – Rp 100.000.000).';
+                continue;
+            }
+            if ($jumlahHari === false || $jumlahHari < 1 || $jumlahHari > $maxHari) {
+                $errors["uang_harian_hari.{$id}"] = "Jumlah hari uang harian harus 1–{$maxHari}.";
+                continue;
+            }
+
+            $hasil[$id] = [
+                'uang_harian_per_hari' => $nominal,
+                'uang_harian_hari'     => $jumlahHari,
+                'uang_harian'          => $nominal * $jumlahHari,
+            ];
+        }
+
+        if ($errors) {
+            $e = \Illuminate\Validation\ValidationException::withMessages($errors);
+            throw $errorBag ? $e->errorBag($errorBag) : $e;
+        }
+
+        return $hasil;
     }
 
     /**

@@ -111,6 +111,7 @@
     .detail-list .lok-col   { }
     .detail-list .asesi-col { width: 40px; text-align: center; }
     .detail-list .honor-col { width: 90px; text-align: right; }
+    .detail-list .uh-col    { width: 95px; text-align: right; }
     .detail-list .sub-col   { width: 100px; text-align: right; font-weight: bold; }
 
     .deduction-row {
@@ -199,7 +200,7 @@
         $schedule    = $detail->schedule;
         $tgl         = optional($schedule->assessment_date)->translatedFormat('d F Y') ?? '-';
         $skema       = $schedule->skema->name ?? '-';
-        $sub         = $detail->jumlah_asesi * $detail->honor_per_asesi;
+        $sub         = $detail->jumlah_asesi * $detail->honor_per_asesi + (int) $detail->uang_harian;
         $batchId     = $schedule->asesmens->first()?->collective_batch_id ?? '';
         $namaSekolah = '-';
 
@@ -220,6 +221,8 @@
     }
 
     $hasDeduct = !is_null($honor->deduction_amount) && $honor->deduction_amount > 0;
+    $uh  = $honor->details->sum('uang_harian') > 0 ? 1 : 0; // kolom Uang Harian hanya bila ada
+    $cs  = 6 + $uh;
 
     $jumlahTerbilang = $hasDeduct
         ? (float) $honor->total - (float) $honor->deduction_amount
@@ -293,7 +296,7 @@
                                 <td class="col-label" style="padding-top:8px;">Untuk pembayaran</td>
                                 <td class="col-colon" style="padding-top:8px;">:</td>
                                 <td style="padding-top:8px;">
-                                    Honor Asesor, dengan rincian jadwal sebagai berikut:
+                                    {{ $uh ? 'Honor Asesor dan Uang Harian' : 'Honor Asesor' }}, dengan rincian jadwal sebagai berikut:
 
                                     <table class="detail-list">
                                         <tr>
@@ -303,7 +306,8 @@
                                             <th class="lok-col">Sekolah / Instansi</th>
                                             <th class="asesi-col">Asesi</th>
                                             <th class="honor-col">Honor/Asesi</th>
-                                            <th class="sub-col">Subtotal</th>
+                                            @if($uh)<th class="uh-col">Uang Harian</th>@endif
+                                            <th class="sub-col">{{ $uh ? 'Jumlah' : 'Subtotal' }}</th>
                                         </tr>
 
                                         @foreach($rows as $i => $row)
@@ -316,16 +320,43 @@
                                             <td class="honor-col">
                                                 Rp {{ number_format($row['detail']->honor_per_asesi, 0, ',', '.') }}
                                             </td>
+                                            @if($uh)
+                                            <td class="uh-col">
+                                                @if($row['detail']->uang_harian > 0)
+                                                Rp {{ number_format($row['detail']->uang_harian, 0, ',', '.') }}
+                                                <div style="font-size:7.5pt;color:#666;">
+                                                    {{ $row['detail']->uang_harian_hari }} hari &times; Rp {{ number_format($row['detail']->uang_harian_per_hari, 0, ',', '.') }}
+                                                </div>
+                                                @else
+                                                -
+                                                @endif
+                                            </td>
+                                            @endif
                                             <td class="sub-col">
                                                 Rp {{ number_format($row['sub'], 0, ',', '.') }},-
                                             </td>
                                         </tr>
                                         @endforeach
 
-                                        {{-- Total honor --}}
+                                        @if($uh)
                                         <tr style="border-top:2px solid #ccc;">
-                                            <td colspan="6" style="text-align:right;padding:3px 4px;font-weight:bold;">
-                                                Total Honor
+                                            <td colspan="{{ $cs }}" style="text-align:right;padding:3px 4px;">Total Honor</td>
+                                            <td class="sub-col" style="font-weight:normal;">
+                                                Rp {{ number_format($honor->details->sum('subtotal'), 0, ',', '.') }},-
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td colspan="{{ $cs }}" style="text-align:right;padding:3px 4px;">Total Uang Harian</td>
+                                            <td class="sub-col" style="font-weight:normal;">
+                                                Rp {{ number_format($honor->details->sum('uang_harian'), 0, ',', '.') }},-
+                                            </td>
+                                        </tr>
+                                        @endif
+
+                                        {{-- Total honor (+ uang harian bila ada) --}}
+                                        <tr style="{{ $uh ? '' : 'border-top:2px solid #ccc;' }}">
+                                            <td colspan="{{ $cs }}" style="text-align:right;padding:3px 4px;font-weight:bold;">
+                                                {{ $uh ? 'Total' : 'Total Honor' }}
                                             </td>
                                             <td class="sub-col">
                                                 Rp {{ number_format($honor->total, 0, ',', '.') }},-
@@ -335,7 +366,7 @@
                                         {{-- Cicilan hutang --}}
                                         @if($hasDeduct)
                                         <tr class="deduction-row">
-                                            <td colspan="6" style="text-align:right;padding:3px 4px;color:#dc3545;">
+                                            <td colspan="{{ $cs }}" style="text-align:right;padding:3px 4px;color:#dc3545;">
                                                 Potongan Cicilan Hutang
                                                 @if($honor->deductionReceivable)
                                                 ({{ $honor->deductionReceivable->uraian ?? $honor->deductionReceivable->jenis_label }})
@@ -346,7 +377,7 @@
                                             </td>
                                         </tr>
                                         <tr style="background:#d1e7dd;border-top:1.5px solid #155724;">
-                                            <td colspan="6" style="text-align:right;padding:3px 4px;font-weight:bold;color:#155724;">
+                                            <td colspan="{{ $cs }}" style="text-align:right;padding:3px 4px;font-weight:bold;color:#155724;">
                                                 Jumlah Transfer Bersih
                                             </td>
                                             <td class="sub-col" style="color:#155724;">
@@ -355,7 +386,7 @@
                                         </tr>
                                         @if($honor->deduction_note)
                                         <tr>
-                                            <td colspan="7" style="font-size:8.5pt;color:#666;padding:2px 4px;font-style:italic;">
+                                            <td colspan="{{ $cs + 1 }}" style="font-size:8.5pt;color:#666;padding:2px 4px;font-style:italic;">
                                                 Ket: {{ $honor->deduction_note }}
                                             </td>
                                         </tr>

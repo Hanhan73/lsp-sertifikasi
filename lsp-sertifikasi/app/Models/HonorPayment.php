@@ -84,6 +84,34 @@ class HonorPayment extends Model
         return (float) $this->total - (float) ($this->deduction_amount ?? 0);
     }
 
+    /** Total honor saja (tanpa uang harian) */
+    public function getTotalHonorAttribute(): int
+    {
+        return (int) $this->details->sum('subtotal');
+    }
+
+    /** Total uang harian semua jadwal di kwitansi ini */
+    public function getTotalUangHarianAttribute(): int
+    {
+        return (int) $this->details->sum('uang_harian');
+    }
+
+    public function getAdaUangHarianAttribute(): bool
+    {
+        return $this->total_uang_harian > 0;
+    }
+
+    /**
+     * Uang harian bisa diubah hanya selama kwitansi masih menunggu pembayaran,
+     * belum ada bukti transfer, dan belum dipakai memotong cicilan hutang.
+     */
+    public function getCanEditUangHarianAttribute(): bool
+    {
+        return $this->isMenunggu()
+            && is_null($this->bukti_transfer_path)
+            && !$this->has_deduction;
+    }
+
     /** Apakah ada potongan cicilan hutang */
     public function getHasDeductionAttribute(): bool
     {

@@ -121,7 +121,8 @@
                                 <input class="form-check-input jadwal-check mt-1 flex-shrink-0"
                                        type="checkbox" name="schedule_ids[]"
                                        value="{{ $jadwal->id }}"
-                                       id="jadwal_{{ $jadwal->id }}">
+                                       id="jadwal_{{ $jadwal->id }}"
+                                       @checked(in_array($jadwal->id, array_map('intval', (array) old('schedule_ids', []))))>
 
                                 <label class="form-check-label w-100" for="jadwal_{{ $jadwal->id }}">
                                     <div class="fw-semibold">{{ $jadwal->skema->name }}</div>
@@ -230,6 +231,18 @@
                                         </span>
                                     </div>
                                 @endif
+
+                                {{-- Uang harian (opsional, dipilih bendahara) --}}
+                                @php
+                                    $oldNominal = preg_replace('/\D/', '', (string) old("uang_harian_per_hari.{$jadwal->id}", ''));
+                                @endphp
+                                @include('bendahara.honor._uang-harian-input', [
+                                    'sid'     => $jadwal->id,
+                                    'prefix'  => 'buat',
+                                    'checked' => (bool) old("uang_harian.{$jadwal->id}"),
+                                    'perHari' => $oldNominal !== '' ? (int) $oldNominal : (int) config('honor.uang_harian_default', 500000),
+                                    'hari'    => (int) old("uang_harian_hari.{$jadwal->id}", 1) ?: 1,
+                                ])
                             </div>
 
                         </div>
@@ -238,7 +251,11 @@
 
                     <div class="d-flex justify-content-between align-items-center border-top pt-3">
                         <div>
-                            <span class="text-muted small">Total Honor:</span>
+                            <div class="small text-muted d-none" id="rincianTotal">
+                                Honor <span id="totalHonorSaja">Rp 0</span>
+                                + Uang harian <span id="totalUangHarian">Rp 0</span>
+                            </div>
+                            <span class="text-muted small">Total:</span>
                             <span class="fs-5 fw-bold ms-2" id="totalHonor">Rp 0</span>
                         </div>
                         <button type="submit" class="btn btn-primary" id="btnBuat" disabled>
@@ -291,6 +308,7 @@
 @endsection
 
 @push('scripts')
+@include('bendahara.honor._uang-harian-script')
 <script>
 const CSRF = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 
@@ -342,14 +360,26 @@ function getItemAmount(item) {
 }
 
 function updateTotal() {
-    let total = 0;
+    let honor = 0, harian = 0;
     document.querySelectorAll('.jadwal-check').forEach(cb => {
         if (!cb.checked) return;
         const item = cb.closest('.jadwal-item');
-        total += getItemAmount(item);
+        honor += getItemAmount(item);
+        const box = item.querySelector('.uang-harian-box');
+        if (box) harian += UangHarian.nilai(box);
     });
-    document.getElementById('totalHonor').textContent = 'Rp ' + total.toLocaleString('id-ID');
+    const total = honor + harian;
+    document.getElementById('totalHonor').textContent = UangHarian.rupiah(total);
+    document.getElementById('totalHonorSaja').textContent = UangHarian.rupiah(honor);
+    document.getElementById('totalUangHarian').textContent = UangHarian.rupiah(harian);
+    document.getElementById('rincianTotal').classList.toggle('d-none', harian === 0);
     document.getElementById('btnBuat').disabled = total === 0;
+}
+
+const formHonor = document.getElementById('formHonor');
+if (formHonor) {
+    UangHarian.init(formHonor, updateTotal);
+    updateTotal(); // isian lama (setelah gagal validasi) langsung terhitung
 }
 </script>
 @endpush

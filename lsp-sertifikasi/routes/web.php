@@ -1267,6 +1267,7 @@ Route::middleware(['auth', 'role:bendahara'])->prefix('bendahara')->name('bendah
         Route::get('/payment/{honor}/kwitansi',       [HonorAsesorController::class, 'pdfKwitansi'])->name('payment.kwitansi');
         Route::delete('/payment/{honor}', [HonorAsesorController::class, 'destroy'])->name('payment.destroy');
         Route::patch('/payment/{honor}/nomor',        [HonorAsesorController::class, 'updateNomor'])->name('payment.nomor.update');
+        Route::patch('/payment/{honor}/uang-harian',  [HonorAsesorController::class, 'updateUangHarian'])->name('payment.uang-harian.update');
     });
     // ── Rekap Pendapatan ──────────────────────────────────────────────────
     Route::get('/rekap-pendapatan', [RekapPendapatanController::class, 'index'])->name('rekap-pendapatan');

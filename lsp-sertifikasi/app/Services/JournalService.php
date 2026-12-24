@@ -320,20 +320,43 @@ class JournalService
     {
         $nama = $honor->asesor->nama ?? 'Asesor';
 
+        // Uang harian ikut total. Akunnya diatur di config/honor.php: kalau sama dengan akun
+        // honor → satu baris beban (seperti sebelumnya); kalau beda → baris beban dipisah.
+        $akunHonor   = config('honor.akun_honor', '5-001');
+        $akunHarian  = config('honor.akun_uang_harian', $akunHonor);
+        $uangHarian  = (float) $honor->details()->sum('uang_harian');
+
+        $bebanLines = ($uangHarian > 0 && $akunHarian !== $akunHonor)
+            ? [
+                [
+                    'akun'   => $akunHonor,
+                    'debit'  => (float) $honor->total - $uangHarian,
+                    'kredit' => 0.0,
+                    'ket'    => "Beban honor {$nama}",
+                ],
+                [
+                    'akun'   => $akunHarian,
+                    'debit'  => $uangHarian,
+                    'kredit' => 0.0,
+                    'ket'    => "Uang harian {$nama}",
+                ],
+            ]
+            : [[
+                'akun'   => $akunHonor,
+                'debit'  => (float) $honor->total,
+                'kredit' => 0.0,
+                'ket'    => $uangHarian > 0 ? "Beban honor & uang harian {$nama}" : "Beban honor {$nama}",
+            ]];
+
         return $this->createJournal(
             tanggal: now()->toDateString(),
             keterangan: "Pengakuan beban honor asesor — {$nama} ({$honor->nomor_kwitansi})",
             lines: [
-                [
-                    'akun' => '5-001',
-                    'debit' => $honor->total,
-                    'kredit' => 0,
-                    'ket'  => "Beban honor {$nama}"
-                ],
+                ...$bebanLines,
                 [
                     'akun' => '2-001',
-                    'debit' => 0,
-                    'kredit' => $honor->total,
+                    'debit' => 0.0,
+                    'kredit' => (float) $honor->total,
                     'ket'  => "Utang honor {$honor->nomor_kwitansi}"
                 ],
             ],

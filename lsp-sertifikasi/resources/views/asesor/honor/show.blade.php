@@ -50,7 +50,9 @@
                                 <th>Skema</th>
                                 <th>TUK / Tanggal</th>
                                 <th class="text-center">Asesi</th>
-                                <th class="text-end">Subtotal</th>
+                                @php $uhCol = $honor->ada_uang_harian ? 1 : 0; $cs = 4 + $uhCol; @endphp
+                                <th class="text-end">{{ $uhCol ? 'Honor' : 'Subtotal' }}</th>
+                                @if($uhCol)<th class="text-end">Uang Harian</th>@endif
                             </tr>
                         </thead>
                         <tbody>
@@ -64,17 +66,37 @@
                                 </td>
                                 <td class="text-center small">{{ $detail->jumlah_asesi }}</td>
                                 <td class="text-end small fw-semibold">Rp {{ number_format($detail->subtotal, 0, ',', '.') }}</td>
+                                @if($uhCol)
+                                <td class="text-end small">
+                                    @if($detail->ada_uang_harian)
+                                    <span class="fw-semibold">Rp {{ number_format($detail->uang_harian, 0, ',', '.') }}</span>
+                                    <div class="text-muted" style="font-size:.7rem;">{{ $detail->uang_harian_hari }} hari &times; Rp {{ number_format($detail->uang_harian_per_hari, 0, ',', '.') }}</div>
+                                    @else
+                                    <span class="text-muted">-</span>
+                                    @endif
+                                </td>
+                                @endif
                             </tr>
                             @endforeach
                         </tbody>
                         <tfoot>
+                            @if($uhCol)
+                            <tr>
+                                <td colspan="{{ $cs }}" class="text-end small">Total Honor</td>
+                                <td class="text-end small">Rp {{ number_format($honor->total_honor, 0, ',', '.') }}</td>
+                            </tr>
+                            <tr>
+                                <td colspan="{{ $cs }}" class="text-end small">Total Uang Harian</td>
+                                <td class="text-end small">Rp {{ number_format($honor->total_uang_harian, 0, ',', '.') }}</td>
+                            </tr>
+                            @endif
                             <tr class="table-light">
-                                <td colspan="4" class="fw-bold text-end">Total Honor</td>
+                                <td colspan="{{ $cs }}" class="fw-bold text-end">{{ $uhCol ? 'Total' : 'Total Honor' }}</td>
                                 <td class="text-end fw-bold">Rp {{ number_format($honor->total, 0, ',', '.') }}</td>
                             </tr>
                             @if($honor->has_deduction)
                             <tr class="table-warning">
-                                <td colspan="4" class="text-end" style="color:#dc3545;">
+                                <td colspan="{{ $cs }}" class="text-end" style="color:#dc3545;">
                                     <i class="bi bi-dash-circle me-1"></i>
                                     Cicilan Hutang
                                     @if($honor->deductionReceivable)
@@ -86,14 +108,14 @@
                                 </td>
                             </tr>
                             <tr class="table-success">
-                                <td colspan="4" class="fw-bold text-end">Transfer Bersih ke Anda</td>
+                                <td colspan="{{ $cs }}" class="fw-bold text-end">Transfer Bersih ke Anda</td>
                                 <td class="text-end fw-bold text-success fs-6">
                                     Rp {{ number_format($honor->jumlah_transfer, 0, ',', '.') }}
                                 </td>
                             </tr>
                             @if($honor->deduction_note)
                             <tr>
-                                <td colspan="5" class="text-muted small fst-italic py-1">
+                                <td colspan="{{ $cs + 1 }}" class="text-muted small fst-italic py-1">
                                     <i class="bi bi-chat-left-text me-1"></i>{{ $honor->deduction_note }}
                                 </td>
                             </tr>

@@ -60,6 +60,7 @@
                     </div>
                 </div>
 
+                @php $uhCol = $honor->ada_uang_harian ? 1 : 0; $cs = 8 + $uhCol; @endphp
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered align-middle">
                         <thead class="table-light">
@@ -72,7 +73,8 @@
                                 <th>Batch</th>
                                 <th class="text-center">Asesi</th>
                                 <th class="text-end">@Rp</th>
-                                <th class="text-end">Subtotal</th>
+                                <th class="text-end">{{ $uhCol ? 'Honor' : 'Subtotal' }}</th>
+                                @if($uhCol)<th class="text-end">Uang Harian</th>@endif
                             </tr>
                         </thead>
                         @foreach($honor->details as $i => $detail)
@@ -123,16 +125,36 @@
                             <td class="text-center small">{{ $detail->jumlah_asesi }}</td>
                             <td class="text-end small">Rp {{ number_format($detail->honor_per_asesi, 0, ',', '.') }}</td>
                             <td class="text-end small fw-semibold">Rp {{ number_format($detail->subtotal, 0, ',', '.') }}</td>
+                            @if($uhCol)
+                            <td class="text-end small">
+                                @if($detail->ada_uang_harian)
+                                <span class="fw-semibold">Rp {{ number_format($detail->uang_harian, 0, ',', '.') }}</span>
+                                <div class="text-muted" style="font-size:.7rem;">{{ $detail->uang_harian_hari }} hari &times; Rp {{ number_format($detail->uang_harian_per_hari, 0, ',', '.') }}</div>
+                                @else
+                                <span class="text-muted">-</span>
+                                @endif
+                            </td>
+                            @endif
                         </tr>
                         @endforeach
                         <tfoot>
+                            @if($uhCol)
+                            <tr>
+                                <td colspan="{{ $cs }}" class="text-end small">Total Honor</td>
+                                <td class="text-end small">Rp {{ number_format($honor->total_honor, 0, ',', '.') }}</td>
+                            </tr>
+                            <tr>
+                                <td colspan="{{ $cs }}" class="text-end small">Total Uang Harian</td>
+                                <td class="text-end small">Rp {{ number_format($honor->total_uang_harian, 0, ',', '.') }}</td>
+                            </tr>
+                            @endif
                             <tr class="table-light">
-                                <td colspan="8" class="fw-bold text-end">Total Honor</td>
+                                <td colspan="{{ $cs }}" class="fw-bold text-end">{{ $uhCol ? 'Total' : 'Total Honor' }}</td>
                                 <td class="text-end fw-bold">Rp {{ number_format($honor->total, 0, ',', '.') }}</td>
                             </tr>
                             @if($honor->has_deduction)
                             <tr class="table-warning">
-                                <td colspan="8" class="text-end" style="color:#dc3545;">
+                                <td colspan="{{ $cs }}" class="text-end" style="color:#dc3545;">
                                     <i class="bi bi-dash-circle me-1"></i>Cicilan Hutang
                                     @if($honor->deductionReceivable)
                                     <small class="ms-1">({{ $honor->deductionReceivable->uraian ?? $honor->deductionReceivable->jenis_label }})</small>
@@ -143,12 +165,12 @@
                                 </td>
                             </tr>
                             <tr class="table-success">
-                                <td colspan="8" class="fw-bold text-end">Transfer Bersih ke Asesor</td>
+                                <td colspan="{{ $cs }}" class="fw-bold text-end">Transfer Bersih ke Asesor</td>
                                 <td class="text-end fw-bold text-success">Rp {{ number_format($honor->jumlah_transfer, 0, ',', '.') }}</td>
                             </tr>
                             @if($honor->deduction_note)
                             <tr>
-                                <td colspan="9" class="text-muted small fst-italic py-1">
+                                <td colspan="{{ $cs + 1 }}" class="text-muted small fst-italic py-1">
                                     <i class="bi bi-chat-left-text me-1"></i>{{ $honor->deduction_note }}
                                 </td>
                             </tr>
@@ -157,6 +179,66 @@
                         </tfoot>
                     </table>
                 </div>
+
+                {{-- Ubah uang harian — hanya selama menunggu pembayaran & belum ada bukti/potongan --}}
+                @if($honor->can_edit_uang_harian)
+                @php $errUh = $errors->getBag('edit_uang_harian')->any(); @endphp
+                <div class="border rounded p-3 bg-light mt-2">
+                    <div class="d-flex align-items-center">
+                        <div class="small">
+                            <i class="bi bi-cash-coin me-1 text-success"></i>
+                            <strong>Uang harian</strong>
+                            <span class="text-muted">— bisa diubah selama kwitansi masih menunggu pembayaran.</span>
+                        </div>
+                        <button class="btn btn-sm btn-outline-success ms-auto" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#formUangHarianWrap"
+                                aria-expanded="{{ $errUh ? 'true' : 'false' }}" aria-controls="formUangHarianWrap">
+                            <i class="bi bi-pencil me-1"></i>Ubah Uang Harian
+                        </button>
+                    </div>
+                    <div class="collapse {{ $errUh ? 'show' : '' }}" id="formUangHarianWrap">
+                        <form action="{{ route('bendahara.honor.payment.uang-harian.update', $honor) }}" method="POST"
+                              id="formUangHarian" class="mt-3">
+                            @csrf
+                            @method('PATCH')
+                            @foreach($honor->details as $detail)
+                            @php
+                                $sid = $detail->schedule_id;
+                                $oldNominal = preg_replace('/\D/', '', (string) old("uang_harian_per_hari.{$sid}", ''));
+                            @endphp
+                            <div class="border-bottom pb-2 mb-2">
+                                <div class="small fw-semibold">{{ $detail->schedule->skema->name ?? '-' }}</div>
+                                <div class="text-muted" style="font-size:.75rem;">
+                                    {{ $detail->schedule->tuk->name ?? '-' }} &bull;
+                                    {{ optional($detail->schedule->assessment_date)->translatedFormat('d M Y') }} &bull;
+                                    Honor Rp {{ number_format($detail->subtotal, 0, ',', '.') }}
+                                </div>
+                                @include('bendahara.honor._uang-harian-input', [
+                                    'sid'     => $sid,
+                                    'prefix'  => 'edit',
+                                    'bag'     => 'edit_uang_harian',
+                                    'checked' => $errUh ? (bool) old("uang_harian.{$sid}") : $detail->ada_uang_harian,
+                                    'perHari' => $errUh && $oldNominal !== ''
+                                        ? (int) $oldNominal
+                                        : ($detail->uang_harian_per_hari ?: (int) config('honor.uang_harian_default', 500000)),
+                                    'hari'    => $errUh
+                                        ? ((int) old("uang_harian_hari.{$sid}", 1) ?: 1)
+                                        : ($detail->uang_harian_hari ?: 1),
+                                ])
+                            </div>
+                            @endforeach
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="small text-muted">
+                                    Total baru: <strong class="text-dark" id="totalBaruUangHarian">Rp {{ number_format($honor->total, 0, ',', '.') }}</strong>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success ms-auto">
+                                    <i class="bi bi-check-lg me-1"></i>Simpan Uang Harian
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                @endif
 
                 <div class="d-flex gap-2 mt-3 flex-wrap">
                     <a href="{{ route('bendahara.honor.payment.kwitansi', ['honor' => $honor, 'preview' => 1]) }}"
@@ -460,6 +542,23 @@
 @endsection
 
 @push('scripts')
+@if($honor->can_edit_uang_harian)
+@include('bendahara.honor._uang-harian-script')
+<script>
+(() => {
+    const form = document.getElementById('formUangHarian');
+    if (!form) return;
+    const totalHonor = {{ Js::from($honor->total_honor) }};
+    const update = () => {
+        let harian = 0;
+        form.querySelectorAll('.uang-harian-box').forEach(box => harian += UangHarian.nilai(box));
+        document.getElementById('totalBaruUangHarian').textContent = UangHarian.rupiah(totalHonor + harian);
+    };
+    UangHarian.init(form, update);
+    update();
+})();
+</script>
+@endif
 <script>
 // ── Edit nomor kwitansi ────────────────────────────────────────────────────
 function toggleEditNomor() {

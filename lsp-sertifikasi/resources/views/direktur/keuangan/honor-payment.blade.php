@@ -49,7 +49,9 @@
                                 <th>Tanggal</th>
                                 <th class="text-center">Asesi</th>
                                 <th class="text-end">@Rp</th>
-                                <th class="text-end">Subtotal</th>
+                                @php $uhCol = $honor->ada_uang_harian ? 1 : 0; $cs = 6 + $uhCol; @endphp
+                                <th class="text-end">{{ $uhCol ? 'Honor' : 'Subtotal' }}</th>
+                                @if($uhCol)<th class="text-end">Uang Harian</th>@endif
                             </tr>
                         </thead>
                         <tbody>
@@ -64,12 +66,32 @@
                                 <td class="text-end small">{{ number_format($detail->honor_per_asesi, 0, ',', '.') }}</td>
                                 <td class="text-end small fw-semibold">
                                     {{ number_format($detail->subtotal, 0, ',', '.') }}</td>
+                                @if($uhCol)
+                                <td class="text-end small">
+                                    @if($detail->ada_uang_harian)
+                                    {{ number_format($detail->uang_harian, 0, ',', '.') }}
+                                    <div class="text-muted" style="font-size:.7rem;">{{ $detail->uang_harian_hari }} hari &times; {{ number_format($detail->uang_harian_per_hari, 0, ',', '.') }}</div>
+                                    @else
+                                    <span class="text-muted">-</span>
+                                    @endif
+                                </td>
+                                @endif
                             </tr>
                             @endforeach
                         </tbody>
                         <tfoot>
+                            @if($uhCol)
+                            <tr>
+                                <td colspan="{{ $cs }}" class="text-end small">Total Honor</td>
+                                <td class="text-end small">Rp {{ number_format($honor->total_honor, 0, ',', '.') }}</td>
+                            </tr>
+                            <tr>
+                                <td colspan="{{ $cs }}" class="text-end small">Total Uang Harian</td>
+                                <td class="text-end small">Rp {{ number_format($honor->total_uang_harian, 0, ',', '.') }}</td>
+                            </tr>
+                            @endif
                             <tr class="table-primary">
-                                <td colspan="6" class="fw-bold text-end">Total Honor</td>
+                                <td colspan="{{ $cs }}" class="fw-bold text-end">{{ $uhCol ? 'Total' : 'Total Honor' }}</td>
                                 <td class="text-end fw-bold">Rp {{ number_format($honor->total, 0, ',', '.') }}</td>
                             </tr>
                         </tfoot>

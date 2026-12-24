@@ -152,6 +152,32 @@
         </div>
         @endif
 
+        @if($invoice->status === 'draft' && $kandidatGabung->isNotEmpty())
+        <div class="border rounded p-3 mb-3 bg-light">
+            <div class="fw-semibold mb-1"><i class="bi bi-intersect"></i> Gabungkan invoice</div>
+            <p class="small text-muted mb-2">
+                Batch dari invoice draft yang dipilih dipindah ke invoice ini ({{ $invoice->invoice_number }}),
+                jumlah asesi dihitung ulang, lalu invoice yang dipilih <strong>dihapus</strong>.
+                Hanya invoice draft milik {{ $tuk?->name }} yang belum punya angsuran.
+            </p>
+            <form action="{{ route('bendahara.payments.kolektif.invoice.gabung', $invoice) }}" method="POST"
+                  class="d-flex gap-2 flex-wrap align-items-center"
+                  onsubmit="const s = this.querySelector('select'); return confirm('Gabungkan ' + s.options[s.selectedIndex].text + ' ke invoice ini? Invoice tersebut akan dihapus.')">
+                @csrf
+                <select name="gabung_id" class="form-select form-select-sm w-auto" required>
+                    @foreach($kandidatGabung as $k)
+                    <option value="{{ $k->id }}" @disabled($k->collective_payments_count > 0)>
+                        {{ $k->invoice_number }} · {{ implode(', ', $k->batch_ids ?? []) }} · Rp {{ number_format($k->total_amount, 0, ',', '.') }}{{ $k->collective_payments_count > 0 ? ' (ada angsuran)' : '' }}
+                    </option>
+                    @endforeach
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-intersect"></i> Gabungkan ke invoice ini
+                </button>
+            </form>
+        </div>
+        @endif
+
         @if($invoice->status !== 'draft')
         {{-- View only --}}
         <div class="row mb-3">

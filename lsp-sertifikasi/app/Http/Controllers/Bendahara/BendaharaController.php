@@ -363,6 +363,7 @@ class BendaharaController extends Controller
 
         // Jumlah di item invoice adalah snapshot saat dibuat; bandingkan dengan peserta batch sekarang.
         $selisihPeserta = $this->selisihPeserta($invoice);
+        $kandidatGabung = $invoice->status === 'draft' ? $this->kandidatGabung($invoice) : collect();
 
         return view('bendahara.payments.kolektif-detail', compact(
             'invoice',
@@ -370,7 +371,8 @@ class BendaharaController extends Controller
             'asesmens',
             'skemaGroups',
             'collectivePayments',
-            'selisihPeserta'
+            'selisihPeserta',
+            'kandidatGabung'
         ));
     }
 
@@ -378,11 +380,12 @@ class BendaharaController extends Controller
      * Item invoice dihitung ulang dari peserta batch saat ini.
      * Harga satuan item lama dipertahankan; skema baru memakai tarif skema.
      */
-    private function itemSesuaiPeserta(Invoice $invoice): array
+    private function itemSesuaiPeserta(Invoice $invoice, ?array $batchIds = null, array $itemTambahan = []): array
     {
-        $lama = collect($invoice->items)->keyBy('skema_id');
+        // Harga satuan: item invoice ini didahulukan, lalu item invoice yang digabung.
+        $lama = collect($itemTambahan)->keyBy('skema_id')->replace(collect($invoice->items)->keyBy('skema_id'));
 
-        return Asesmen::bukanDummy()->whereIn('collective_batch_id', $invoice->batch_ids ?? [])
+        return Asesmen::bukanDummy()->whereIn('collective_batch_id', $batchIds ?? $invoice->batch_ids ?? [])
             ->with('skema')->get()
             ->groupBy('skema_id')
             ->map(function ($group, $skemaId) use ($lama) {
@@ -413,6 +416,80 @@ class BendaharaController extends Controller
             ])
             ->filter(fn ($r) => $r['di_invoice'] !== $r['sekarang'])
             ->values()->all();
+    }
+
+    /** Invoice draft lain milik TUK yang sama, kandidat untuk digabung ke invoice ini. */
+    private function kandidatGabung(Invoice $invoice)
+    {
+        return Invoice::where('tuk_id', $invoice->tuk_id)
+            ->where('status', 'draft')
+            ->where('id', '!=', $invoice->id)
+            ->withCount('collectivePayments')
+            ->orderBy('sequence_number')
+            ->get();
+    }
+
+    /**
+     * Gabungkan invoice draft lain (TUK sama) ke invoice ini: batch-nya dipindah ke sini,
+     * item dihitung ulang dari peserta, lalu invoice yang digabung dihapus.
+     */
+    public function kolektifInvoiceGabung(Request $request, Invoice $invoice)
+    {
+        $request->validate(['gabung_id' => 'required|integer']);
+
+        try {
+            $hasil = DB::transaction(function () use ($request, $invoice) {
+                $utama = Invoice::lockForUpdate()->findOrFail($invoice->id);
+                $lain  = Invoice::lockForUpdate()->findOrFail($request->gabung_id);
+
+                $tolak = match (true) {
+                    $utama->id === $lain->id                 => 'Tidak bisa menggabungkan invoice dengan dirinya sendiri.',
+                    $utama->status !== 'draft' || $lain->status !== 'draft' => 'Kedua invoice harus berstatus draft. Tarik invoice yang terkirim ke draft dulu.',
+                    (int) $utama->tuk_id !== (int) $lain->tuk_id => 'Invoice yang digabung harus milik TUK yang sama.',
+                    $utama->collectivePayments()->exists() || $lain->collectivePayments()->exists()
+                        => 'Salah satu invoice sudah punya angsuran. Hapus angsurannya dulu sebelum digabung.',
+                    \App\Models\JournalEntry::existsFor(Invoice::class . '_piutang', $utama->id)
+                        || \App\Models\JournalEntry::existsFor(Invoice::class . '_piutang', $lain->id)
+                        => 'Salah satu invoice sudah tercatat di jurnal piutang.',
+                    default => null,
+                };
+                if ($tolak) {
+                    throw new \RuntimeException($tolak);
+                }
+
+                $batchIds = array_values(array_unique(array_merge($utama->batch_ids ?? [], $lain->batch_ids ?? [])));
+                $items    = $this->itemSesuaiPeserta($utama, $batchIds, $lain->items ?? []);
+                if (empty($items)) {
+                    throw new \RuntimeException('Batch di kedua invoice tidak punya peserta.');
+                }
+
+                $sebelum = [
+                    'utama' => $utama->only(['invoice_number', 'batch_ids', 'items', 'total_amount']),
+                    'lain'  => $lain->only(['id', 'invoice_number', 'batch_ids', 'items', 'total_amount', 'notes']),
+                ];
+
+                $utama->update([
+                    'batch_ids'    => $batchIds,
+                    'items'        => $items,
+                    'total_amount' => collect($items)->sum('subtotal'),
+                ]);
+                $lain->delete();
+
+                \App\Services\AuditLogger::log('invoice.gabung', $utama,
+                    "Gabung invoice {$sebelum['lain']['invoice_number']} ke {$utama->invoice_number}",
+                    ['sebelum' => $sebelum, 'sesudah' => ['batch_ids' => $batchIds, 'items' => $items, 'total_amount' => (float) $utama->total_amount]]);
+
+                return [$utama, $sebelum['lain']['invoice_number']];
+            });
+        } catch (\Exception $e) {
+            return back()->with('error', 'Invoice TIDAK digabung. ' . $this->alasanGagal($e));
+        }
+
+        [$utama, $nomorLain] = $hasil;
+
+        return redirect()->route('bendahara.payments.kolektif.detail', $utama)
+            ->with('success', "Invoice {$nomorLain} digabung ke invoice ini. Total baru Rp "
+                . number_format($utama->total_amount, 0, ',', '.') . '. Periksa harga satuan sebelum dikirim.');
     }
 
     /** Sesuaikan jumlah asesi di invoice draft dengan peserta batch saat ini. */

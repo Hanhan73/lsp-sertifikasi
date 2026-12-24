@@ -373,6 +373,9 @@
     });
     </script>
 
+    {{-- Tombol "Perbesar" untuk semua pratinjau (modal PDF/gambar & iframe di halaman) --}}
+    @include('partials.preview-maximize')
+
     @stack('scripts')
 </body>
 

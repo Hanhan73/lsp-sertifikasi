@@ -109,7 +109,8 @@ class DokumenManajerMutuTest extends TestCase
 
             $this->get(route('manajer-mutu.dokumen.index', $jenis))->assertOk()
                 ->assertSee("Dok {$jenis}")
-                ->assertSee('24 Desember 2026')->assertSee('data-order="2026-12-24"', false);
+                ->assertSee('24 Desember 2026')->assertSee('data-order="2026-12-24"', false)
+                ->assertSee('id="modalPreviewMax"', false); // tombol perbesar preview
 
             $res = $this->get(route('manajer-mutu.dokumen.preview', [$jenis, $dok]))->assertOk();
             $this->assertSame('application/pdf', $res->headers->get('Content-Type'));

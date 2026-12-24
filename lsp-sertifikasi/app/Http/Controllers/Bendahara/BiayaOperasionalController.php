@@ -57,7 +57,7 @@ class BiayaOperasionalController extends Controller
             'tarif'           => 'required|integer|min:1',
             'jumlah'          => 'required|integer|min:1',
             'keterangan'      => 'nullable|string|max:1000',
-            'bukti_transaksi' => 'nullable|image|mimes:jpg,jpeg,png|max:3072',
+            'bukti_transaksi' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:3072', // gambar atau PDF
             'bukti_kegiatan'  => 'nullable|image|mimes:jpg,jpeg,png|max:3072',
         ]);
 
@@ -110,7 +110,7 @@ class BiayaOperasionalController extends Controller
             'tarif'           => 'required|integer|min:1',
             'jumlah'          => 'required|integer|min:1',
             'keterangan'      => 'nullable|string|max:1000',
-            'bukti_transaksi' => 'nullable|image|mimes:jpg,jpeg,png|max:3072',
+            'bukti_transaksi' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:3072', // gambar atau PDF
             'bukti_kegiatan'  => 'nullable|image|mimes:jpg,jpeg,png|max:3072',
         ]);
 

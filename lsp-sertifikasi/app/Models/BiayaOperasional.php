@@ -59,6 +59,13 @@ class BiayaOperasional extends Model
         return asset('storage/' . $this->bukti_transaksi);
     }
 
+    /** Bukti transaksi boleh gambar atau PDF; PDF ditampilkan sebagai ikon, bukan <img>. */
+    public function getBuktiTransaksiIsPdfAttribute(): bool
+    {
+        return $this->bukti_transaksi
+            && strtolower(pathinfo($this->bukti_transaksi, PATHINFO_EXTENSION)) === 'pdf';
+    }
+
     /**
      * URL bukti kegiatan (public_html disk)
      */

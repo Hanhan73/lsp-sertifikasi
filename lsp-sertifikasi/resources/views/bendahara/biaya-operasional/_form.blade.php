@@ -102,9 +102,9 @@
 
     {{-- Bukti Transaksi --}}
     <div class="col-md-6">
-        <label class="form-label">Bukti Transaksi <small class="text-muted">(jpg/png, maks 3MB)</small></label>
+        <label class="form-label">Bukti Transaksi <small class="text-muted">(jpg/png/pdf, maks 3MB)</small></label>
         <input type="file" name="bukti_transaksi" id="bukti_transaksi"
-            class="form-control @error('bukti_transaksi') is-invalid @enderror" accept="image/jpeg,image/png">
+            class="form-control @error('bukti_transaksi') is-invalid @enderror" accept="image/jpeg,image/png,application/pdf">
         @error('bukti_transaksi')<div class="invalid-feedback">{{ $message }}</div>@enderror
         <div id="preview_transaksi" class="mt-2"></div>
     </div>

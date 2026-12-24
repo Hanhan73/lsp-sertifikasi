@@ -42,6 +42,15 @@
         input.addEventListener('change', function() {
             preview.innerHTML = '';
             if (this.files && this.files[0]) {
+                // PDF tidak bisa dipratinjau sebagai <img>: tampilkan nama filenya saja
+                if (this.files[0].type === 'application/pdf') {
+                    const info = document.createElement('div');
+                    info.className = 'small text-danger mt-1';
+                    info.innerHTML = '<i class="bi bi-file-earmark-pdf-fill me-1"></i>';
+                    info.append(document.createTextNode(this.files[0].name)); // nama file sebagai teks, bukan HTML
+                    preview.appendChild(info);
+                    return;
+                }
                 const reader = new FileReader();
                 reader.onload = function(e) {
                     preview.innerHTML =

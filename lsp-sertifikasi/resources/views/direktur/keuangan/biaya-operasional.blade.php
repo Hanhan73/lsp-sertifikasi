@@ -88,10 +88,10 @@
                         {{-- Bukti Transaksi --}}
                         <td class="text-center">
                             @if($item->bukti_transaksi)
-                            <a href="{{ $item->bukti_transaksi_url }}" target="_blank" title="Lihat bukti transaksi">
-                                <img src="{{ $item->bukti_transaksi_url }}"
-                                     style="width:44px;height:44px;object-fit:cover;border-radius:4px;border:1px solid #dee2e6;">
-                            </a>
+                            @include('bendahara.biaya-operasional._bukti-thumb', [
+                                'url' => $item->bukti_transaksi_url, 'isPdf' => $item->bukti_transaksi_is_pdf,
+                                'title' => 'Lihat bukti transaksi',
+                            ])
                             @else
                             <span class="text-muted small">-</span>
                             @endif

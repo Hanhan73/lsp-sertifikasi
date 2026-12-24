@@ -40,10 +40,11 @@
                         @if($biayaOperasional->bukti_transaksi)
                         <div class="col-md-6">
                             <label class="form-label small text-muted">Bukti Transaksi Saat Ini</label><br>
-                            <a href="{{ $biayaOperasional->bukti_transaksi_url }}" target="_blank">
-                                <img src="{{ $biayaOperasional->bukti_transaksi_url }}"
-                                     style="max-height:140px;border-radius:6px;border:1px solid #dee2e6;">
-                            </a>
+                            @include('bendahara.biaya-operasional._bukti-thumb', [
+                                'url' => $biayaOperasional->bukti_transaksi_url,
+                                'isPdf' => $biayaOperasional->bukti_transaksi_is_pdf,
+                                'title' => 'Bukti transaksi', 'size' => 'lg',
+                            ])
                             <div class="form-text">Upload baru untuk mengganti.</div>
                         </div>
                         @endif

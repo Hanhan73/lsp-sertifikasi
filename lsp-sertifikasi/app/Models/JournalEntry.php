@@ -30,9 +30,20 @@ class JournalEntry extends Model
 
     public static function generateNomor(): string
     {
-        $year  = now()->year;
-        $count = static::whereYear('created_at', $year)->count() + 1;
-        return 'JRN-' . $year . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
+        // Lanjut dari nomor terbesar tahun ini, bukan dari jumlah baris: kalau ada jurnal yang
+        // dihapus (hapus kwitansi honor, edit/hapus biaya ops), hitungan jumlah akan menghasilkan
+        // nomor yang sudah dipakai → melanggar unique dan jurnal baru gagal dibuat.
+        $prefix = 'JRN-' . now()->year . '-';
+        $next   = (static::where('nomor', 'like', $prefix . '%')
+            ->pluck('nomor')
+            ->map(fn ($n) => (int) substr($n, strlen($prefix)))
+            ->max() ?? 0) + 1;
+
+        while (static::where('nomor', $prefix . str_pad($next, 4, '0', STR_PAD_LEFT))->exists()) {
+            $next++;
+        }
+
+        return $prefix . str_pad($next, 4, '0', STR_PAD_LEFT);
     }
 
     // Cek apakah jurnal sudah ada untuk transaksi ini

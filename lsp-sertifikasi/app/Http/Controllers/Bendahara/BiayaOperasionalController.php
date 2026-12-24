@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Bendahara;
 use App\Http\Controllers\Controller;
 use App\Models\BiayaOperasional;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use App\Services\JournalService;
 
@@ -70,27 +72,28 @@ class BiayaOperasionalController extends Controller
             $validated['asesor_id'] = null;
         }
 
-        if ($request->hasFile('bukti_transaksi')) {
-            $validated['bukti_transaksi'] = $request->file('bukti_transaksi')
-                ->store('biaya-operasional/transaksi', 'public');
-        }
-        if ($request->hasFile('bukti_kegiatan')) {
-            $validated['bukti_kegiatan'] = $request->file('bukti_kegiatan')
-                ->store('biaya-operasional/kegiatan', 'public');
-        }
-
         unset($validated['tipe_penerima']); // bukan kolom DB
-        $biaya = BiayaOperasional::create($validated);
 
-        // Inject jurnal otomatis
+        // File disimpan dulu; kalau data/jurnal gagal, file baru dibuang lagi.
+        $fileBaru = $this->simpanBukti($request, $validated);
+
         try {
-            app(JournalService::class)->jurnalBiayaOperasional($biaya);
-        } catch (\Exception $e) {
-            \Log::warning('Gagal buat jurnal biaya ops: ' . $e->getMessage());
+            // Data + jurnal dalam satu transaksi: tidak boleh ada biaya tanpa jurnal
+            // (laporan keuangan membaca beban operasional dari jurnal akun 5-002).
+            DB::transaction(function () use ($validated) {
+                $biaya = BiayaOperasional::create($validated);
+                app(JournalService::class)->jurnalBiayaOperasional($biaya);
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('public')->delete($fileBaru);
+            Log::error('Gagal simpan biaya operasional + jurnal: ' . $e->getMessage());
+
+            return back()->withInput()->with('error',
+                'Biaya operasional TIDAK disimpan karena jurnal gagal dibuat: ' . $e->getMessage());
         }
 
         return redirect()->route('bendahara.biaya-operasional.index')
-            ->with('success', 'Biaya operasional berhasil ditambahkan.');
+            ->with('success', 'Biaya operasional berhasil ditambahkan dan dicatat di jurnal.');
     }
 
     public function edit(BiayaOperasional $biayaOperasional)
@@ -119,26 +122,68 @@ class BiayaOperasionalController extends Controller
         if ($request->tipe_penerima === 'manual') {
             $validated['asesor_id'] = null;
         }
-
-        if ($request->hasFile('bukti_transaksi')) {
-            if ($biayaOperasional->bukti_transaksi) {
-                Storage::disk('public')->delete($biayaOperasional->bukti_transaksi);
-            }
-            $validated['bukti_transaksi'] = $request->file('bukti_transaksi')
-                ->store('biaya-operasional/transaksi', 'public');
-        }
-        if ($request->hasFile('bukti_kegiatan')) {
-            if ($biayaOperasional->bukti_kegiatan) {
-                Storage::disk('public')->delete($biayaOperasional->bukti_kegiatan);
-            }
-            $validated['bukti_kegiatan'] = $request->file('bukti_kegiatan')
-                ->store('biaya-operasional/kegiatan', 'public');
-        }
-
         unset($validated['tipe_penerima']);
-        $biayaOperasional->update($validated);
+
+        // File lama baru dihapus setelah perubahan berhasil disimpan
+        $fileLama = array_values(array_filter([
+            $request->hasFile('bukti_transaksi') ? $biayaOperasional->bukti_transaksi : null,
+            $request->hasFile('bukti_kegiatan') ? $biayaOperasional->bukti_kegiatan : null,
+        ]));
+        $fileBaru = $this->simpanBukti($request, $validated);
+
+        try {
+            // Jurnal dibuat ulang supaya nominal & tanggal di laporan ikut perubahan.
+            DB::transaction(function () use ($biayaOperasional, $validated) {
+                $biayaOperasional->update($validated);
+                $jurnal = app(JournalService::class);
+                $jurnal->hapusJurnal(BiayaOperasional::class, $biayaOperasional->id);
+                $jurnal->jurnalBiayaOperasional($biayaOperasional->fresh());
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('public')->delete($fileBaru);
+            Log::error("Gagal ubah biaya operasional #{$biayaOperasional->id}: " . $e->getMessage());
+
+            return back()->withInput()->with('error',
+                'Perubahan TIDAK disimpan karena jurnal gagal diperbarui: ' . $e->getMessage());
+        }
+
+        Storage::disk('public')->delete($fileLama);
 
         return redirect()->route('bendahara.biaya-operasional.index')
-            ->with('success', 'Biaya operasional berhasil diperbarui.');
+            ->with('success', 'Biaya operasional berhasil diperbarui beserta jurnalnya.');
+    }
+
+    /**
+     * Hapus biaya operasional beserta jurnalnya (supaya laporan ikut terkoreksi) dan file buktinya.
+     */
+    public function destroy(BiayaOperasional $biayaOperasional)
+    {
+        $file  = array_values(array_filter([$biayaOperasional->bukti_transaksi, $biayaOperasional->bukti_kegiatan]));
+        $nomor = $biayaOperasional->nomor;
+
+        DB::transaction(function () use ($biayaOperasional) {
+            app(JournalService::class)->hapusJurnal(BiayaOperasional::class, $biayaOperasional->id);
+            $biayaOperasional->delete();
+        });
+
+        Storage::disk('public')->delete($file);
+
+        return redirect()->route('bendahara.biaya-operasional.index')
+            ->with('success', "Biaya operasional {$nomor} beserta jurnalnya berhasil dihapus.");
+    }
+
+    /**
+     * Simpan file bukti yang diunggah ke $validated; kembalikan daftar path baru (untuk dibuang bila gagal).
+     */
+    private function simpanBukti(Request $request, array &$validated): array
+    {
+        $baru = [];
+        foreach (['bukti_transaksi' => 'transaksi', 'bukti_kegiatan' => 'kegiatan'] as $field => $folder) {
+            if ($request->hasFile($field)) {
+                $validated[$field] = $baru[] = $request->file($field)->store("biaya-operasional/{$folder}", 'public');
+            }
+        }
+
+        return $baru;
     }
 }

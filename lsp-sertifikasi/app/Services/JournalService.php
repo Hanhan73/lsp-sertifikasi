@@ -403,6 +403,7 @@ class JournalService
      */
     public function jurnalBiayaOperasional(BiayaOperasional $biaya): JournalEntry
     {
+
         return $this->createJournal(
             tanggal: $biaya->tanggal->toDateString(),
             keterangan: "Biaya operasional — {$biaya->uraian} ({$biaya->nama_penerima})",
@@ -423,6 +424,22 @@ class JournalService
             refType: BiayaOperasional::class,
             refId: $biaya->id,
         );
+    }
+
+    /**
+     * Hapus jurnal (beserta barisnya) milik satu transaksi asal.
+     * Dipakai saat transaksi diedit (jurnal dibuat ulang) atau dihapus.
+     */
+    public function hapusJurnal(string $refType, int $refId): int
+    {
+        $ids = JournalEntry::where('ref_type', $refType)->where('ref_id', $refId)->pluck('id');
+        if ($ids->isEmpty()) {
+            return 0;
+        }
+        JournalEntryLine::whereIn('journal_entry_id', $ids)->delete();
+        JournalEntry::whereIn('id', $ids)->delete();
+
+        return $ids->count();
     }
 
     /**

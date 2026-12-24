@@ -172,8 +172,17 @@ class HonorPayment extends Model
         $bulan  = now()->format('m');
         $tahun  = now()->format('Y');
         $roman  = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][(int) $bulan];
-        $urutan = static::whereYear('created_at', $tahun)->whereMonth('created_at', $bulan)->count() + 1;
+        // Lanjut dari nomor urut terbesar bulan ini (bukan jumlah kwitansi): kalau ada kwitansi yang
+        // dihapus, hitungan jumlah menghasilkan nomor yang sudah dipakai (nomor_kwitansi unique).
+        $akhiran = "/LSP-KAP/KEU.KK/{$roman}/{$tahun}";
+        $urutan  = (static::where('nomor_kwitansi', 'like', '%' . $akhiran)->pluck('nomor_kwitansi')
+            ->map(fn ($n) => (int) strtok($n, '/'))->max() ?? 0) + 1;
 
-        return sprintf('%03d/LSP-KAP/KEU.KK/%s/%s', $urutan, $roman, $tahun);
+        // Nomor bisa diedit manual → pastikan belum dipakai
+        while (static::where('nomor_kwitansi', sprintf('%03d', $urutan) . $akhiran)->exists()) {
+            $urutan++;
+        }
+
+        return sprintf('%03d', $urutan) . $akhiran;
     }
 }

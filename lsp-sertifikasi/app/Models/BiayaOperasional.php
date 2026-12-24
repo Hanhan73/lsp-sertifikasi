@@ -45,9 +45,16 @@ class BiayaOperasional extends Model
      */
     public static function generateNomor(): string
     {
-        $year  = now()->year;
-        $count = static::whereYear('created_at', $year)->count() + 1;
-        return 'OPS-' . $year . '-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+        // Lanjut dari nomor terbesar tahun ini (bukan jumlah baris) supaya tidak bentrok setelah ada yang dihapus.
+        $prefix = 'OPS-' . now()->year . '-';
+        $next   = (static::where('nomor', 'like', $prefix . '%')->pluck('nomor')
+            ->map(fn ($n) => (int) substr($n, strlen($prefix)))->max() ?? 0) + 1;
+
+        while (static::where('nomor', $prefix . str_pad($next, 3, '0', STR_PAD_LEFT))->exists()) {
+            $next++;
+        }
+
+        return $prefix . str_pad($next, 3, '0', STR_PAD_LEFT);
     }
 
     /**

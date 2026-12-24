@@ -198,6 +198,27 @@ class HonorUangHarianTest extends TestCase
         $this->assertSame(800000.0, (float) $lines->firstWhere('akun.kode', '2-001')->kredit);
     }
 
+    public function test_nomor_kwitansi_dan_jurnal_tidak_bentrok_setelah_kwitansi_dihapus(): void
+    {
+        [$asesor, $schedules, $bendahara] = $this->siapkan(3);
+        $buat = fn ($s) => $this->actingAs($bendahara)->post(route('bendahara.honor.store', $asesor), [
+            'schedule_ids'  => [$s->id],
+            'honor_amounts' => [$s->id => '100.000'],
+        ]);
+
+        $buat($schedules[0]);
+        $buat($schedules[1]);
+        // Hapus kwitansi pertama → dulu nomor berikutnya = jumlah+1 = nomor kwitansi kedua (unique gagal)
+        $this->actingAs($bendahara)->deleteJson(route('bendahara.honor.payment.destroy', HonorPayment::orderBy('id')->first()))
+            ->assertOk();
+
+        $buat($schedules[2])->assertSessionMissing('error');
+
+        $this->assertSame(2, HonorPayment::count());
+        $this->assertSame(2, HonorPayment::distinct()->count('nomor_kwitansi'));
+        $this->assertSame(2, JournalEntry::where('ref_type', HonorPayment::class . '_dibuat')->count());
+    }
+
     public function test_asesor_melihat_uang_harian_dan_pdf_kwitansi_terbentuk(): void
     {
         [$asesor, $schedules, $bendahara] = $this->siapkan();

@@ -36,6 +36,11 @@
     <i class="bi bi-clipboard2-check"></i> Audit Mutu Internal
 </a>
 
+<a href="{{ route('manajer-mutu.rekam-asesi.index') }}"
+    class="nav-link {{ Str::startsWith($route, 'manajer-mutu.rekam-asesi.') ? 'active' : '' }}">
+    <i class="bi bi-person-lines-fill"></i> Rekam Asesi
+</a>
+
 <a href="{{ route('manajer-mutu.surveilans.index') }}"
     class="nav-link {{ Str::startsWith($route, 'manajer-mutu.surveilans.') ? 'active' : '' }}">
     <i class="bi bi-clipboard-data"></i> Rekap Surveillance Asesi

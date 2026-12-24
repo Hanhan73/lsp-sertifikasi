@@ -79,19 +79,31 @@
     if (($jumlahSkema['tanpa'] ?? 0) > 0 || $skemaTab === 'tanpa') { $tabSkema['tanpa'] = 'Belum ada skema'; }
     $paramTanpaSkema = array_diff_key($paramFilter, ['skema' => 1]);
 @endphp
-<ul class="nav nav-pills mb-3 flex-nowrap overflow-auto pb-1 gap-1" style="white-space:nowrap;">
-    @foreach($tabSkema as $kunci => $label)
-    @php $aktif = (string) $skemaTab === (string) $kunci; @endphp
-    <li class="nav-item">
-        <a class="nav-link py-1 px-3 small {{ $aktif ? 'active' : 'bg-white border' }} {{ $kunci === 'tanpa' && !$aktif ? 'text-danger' : '' }}"
-            href="{{ route('manajer-mutu.dokumen.index', ['jenis' => $jenis] + ($kunci === 'semua' ? [] : ['skema' => $kunci]) + $paramTanpaSkema + ($tab ? ['status' => $tab] : [])) }}"
-            title="{{ $label }}">
-            {{ Str::limit($label, 40) }}
-            <span class="badge rounded-pill {{ $aktif ? 'bg-light text-dark' : 'bg-secondary' }} ms-1">{{ $jumlahSkema[$kunci] ?? 0 }}</span>
-        </a>
-    </li>
-    @endforeach
-</ul>
+{{-- Daftar skema di kolom kiri konten (di sebelah kanan sidebar); di layar kecil menjadi pilihan dropdown. --}}
+<div class="row g-3">
+<div class="col-lg-3">
+    <select class="form-select d-lg-none mb-1" aria-label="Pilih skema" onchange="location.href=this.value">
+        @foreach($tabSkema as $kunci => $label)
+        <option value="{{ route('manajer-mutu.dokumen.index', ['jenis' => $jenis] + ($kunci === 'semua' ? [] : ['skema' => $kunci]) + $paramTanpaSkema + ($tab ? ['status' => $tab] : [])) }}"
+            @selected((string) $skemaTab === (string) $kunci)>{{ $label }} ({{ $jumlahSkema[$kunci] ?? 0 }})</option>
+        @endforeach
+    </select>
+    <div class="card border-0 shadow-sm d-none d-lg-block position-sticky" style="top:1rem;">
+        <div class="card-header bg-white fw-semibold small"><i class="bi bi-diagram-3 me-1"></i>Skema</div>
+        <div class="list-group list-group-flush small" style="max-height:75vh;overflow-y:auto;">
+            @foreach($tabSkema as $kunci => $label)
+            @php $aktif = (string) $skemaTab === (string) $kunci; @endphp
+            <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 {{ $aktif ? 'active' : '' }} {{ $kunci === 'tanpa' && !$aktif ? 'text-danger' : '' }}"
+                href="{{ route('manajer-mutu.dokumen.index', ['jenis' => $jenis] + ($kunci === 'semua' ? [] : ['skema' => $kunci]) + $paramTanpaSkema + ($tab ? ['status' => $tab] : [])) }}"
+                title="{{ $label }}" @if($aktif) aria-current="page" @endif>
+                <span>{{ $label }}</span>
+                <span class="badge rounded-pill {{ $aktif ? 'bg-light text-dark' : 'bg-secondary' }}">{{ $jumlahSkema[$kunci] ?? 0 }}</span>
+            </a>
+            @endforeach
+        </div>
+    </div>
+</div>
+<div class="col-lg-9">
 @endif
 
 {{-- ── Filter ── --}}
@@ -292,6 +304,10 @@
         @endif
     </div>
 </div>
+@if($punyaSkema)
+</div>{{-- /col-lg-9 --}}
+</div>{{-- /row --}}
+@endif
 
 {{-- ── Modal Tambah / Edit ── --}}
 <div class="modal fade" id="modalDokumen" tabindex="-1" aria-labelledby="modalDokumenJudul" aria-hidden="true">

@@ -51,63 +51,82 @@ class KoreksiBatchTest extends TestCase
         $this->actingAs($super)->get(route('super-admin.koreksi.index', ['q' => $batchId]))
             ->assertOk()->assertSee($batchId)->assertSee('Batch kolektif');
         $this->actingAs($super)->get(route('super-admin.koreksi.batch', $batchId))
-            ->assertOk()->assertSee('Hapus peserta dari batch')->assertSee('Pilih yang masih Terdaftar')->assertSee('Ganti TUK batch');
+            ->assertOk()->assertSee('Keluarkan peserta dari batch')->assertSee('Pilih yang masih Terdaftar')->assertSee('Ganti TUK batch');
     }
 
-    public function test_hapus_peserta_terdaftar_beserta_akunnya(): void
+    public function test_keluarkan_peserta_terdaftar_menjadi_tanpa_batch_tanpa_menghapus(): void
     {
-        [$batchId, $terdaftar, $lengkap] = $this->batch();
+        [$batchId, $terdaftar, , $tuk] = $this->batch();
         $userIds = $terdaftar->pluck('user_id')->all();
 
         $this->jalankan([
-            'aksi' => 'hapus_peserta_batch', 'batch_id' => $batchId,
+            'aksi' => 'keluarkan_batch', 'batch_id' => $batchId,
             'asesmen_ids' => $terdaftar->pluck('id')->implode(','),
         ])->assertOk()->assertJson(['success' => true]);
 
         $this->assertSame(2, Asesmen::where('collective_batch_id', $batchId)->count());
-        $this->assertSame(0, User::whereIn('id', $userIds)->count());
-        $log = AuditLog::where('action', 'koreksi.hapus_peserta_batch')->firstOrFail();
+        foreach ($terdaftar as $a) {
+            $a->refresh();
+            $this->assertNull($a->collective_batch_id);
+            $this->assertTrue($a->is_collective, 'tetap kolektif, bukan mandiri');
+            $this->assertSame($tuk->id, $a->tuk_id);
+            $this->assertSame('registered', $a->status);
+        }
+        $this->assertSame(3, User::whereIn('id', $userIds)->count(), 'akun tidak dihapus');
+        $log = AuditLog::where('action', 'koreksi.keluarkan_batch')->firstOrFail();
         $this->assertCount(3, $log->properties['sebelum']['peserta']);
+
+        // Muncul di daftar "tanpa batch" dan bisa dimasukkan lagi ke batch
+        $this->actingAs($this->super())->get(route('super-admin.koreksi.index'))
+            ->assertOk()->assertSee('Peserta kolektif tanpa batch')->assertSee($terdaftar->first()->full_name);
+        $this->jalankan(['aksi' => 'batch', 'asesmen_id' => $terdaftar->first()->id, 'batch_id' => $batchId])->assertOk();
+        $this->assertSame($batchId, $terdaftar->first()->fresh()->collective_batch_id);
     }
 
-    public function test_peserta_yang_keluar_setelah_lengkap_data_bisa_dihapus_dengan_peringatan(): void
+    public function test_halaman_tuk_dan_admin_tetap_jalan_dengan_peserta_tanpa_batch(): void
+    {
+        [$batchId, $terdaftar, $lengkap, $tuk] = $this->batch();
+        $this->jalankan([
+            'aksi' => 'keluarkan_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lengkap->first()->id,
+        ])->assertOk();
+
+        $this->actingAs($tuk->user)->get(route('tuk.asesi'))->assertOk();
+        $this->actingAs($this->makeAdmin())->get(route('admin.praasesmen.index'))->assertOk();
+    }
+
+    public function test_peserta_yang_sudah_lengkap_data_juga_bisa_dikeluarkan(): void
     {
         [$batchId, , $lengkap] = $this->batch();
-        $super = $this->super();
-
-        $this->actingAs($super)->postJson(route('super-admin.koreksi.pratinjau'), [
-            'aksi' => 'hapus_peserta_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lengkap->first()->id,
-        ])->assertOk()->assertJson(['boleh' => true])
-            ->assertJsonPath('peringatan.0', fn ($t) => str_contains($t, 'ikut terhapus permanen'));
 
         $this->jalankan([
-            'aksi' => 'hapus_peserta_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lengkap->first()->id,
+            'aksi' => 'keluarkan_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lengkap->first()->id,
         ])->assertOk();
-        $this->assertNull($lengkap->first()->fresh());
+        $this->assertNull($lengkap->first()->fresh()->collective_batch_id);
+        $this->assertSame('data_completed', $lengkap->first()->fresh()->status);
     }
 
-    public function test_hapus_peserta_terjadwal_atau_berpembayaran_ditolak(): void
+    public function test_keluarkan_peserta_terjadwal_atau_berpembayaran_ditolak(): void
     {
         [$batchId, $terdaftar, $lengkap] = $this->batch();
 
         $this->makeScheduleFor(collect([$lengkap->first()]));
         $this->jalankan([
-            'aksi' => 'hapus_peserta_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lengkap->first()->id,
+            'aksi' => 'keluarkan_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lengkap->first()->id,
         ])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'jadwal'));
 
         Payment::create(['asesmen_id' => $terdaftar->first()->id, 'amount' => 1, 'method' => 'transfer', 'status' => 'pending']);
         $this->jalankan([
-            'aksi' => 'hapus_peserta_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $terdaftar->first()->id,
+            'aksi' => 'keluarkan_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $terdaftar->first()->id,
         ])->assertStatus(422);
 
-        // Peserta dari batch lain tidak boleh ikut terhapus
+        // Peserta dari batch lain tidak boleh ikut terkena
         $lain = $this->makeBatch(1, false, 'registered')->first();
         $this->jalankan([
-            'aksi' => 'hapus_peserta_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lain->id,
+            'aksi' => 'keluarkan_batch', 'batch_id' => $batchId, 'asesmen_ids' => (string) $lain->id,
         ])->assertStatus(422);
 
         $this->assertSame(5, Asesmen::where('collective_batch_id', $batchId)->count());
-        $this->assertNotNull($lain->fresh());
+        $this->assertNotNull($lain->fresh()->collective_batch_id);
     }
 
     public function test_ganti_tuk_batch(): void
@@ -153,7 +172,7 @@ class KoreksiBatchTest extends TestCase
 
         $this->actingAs($this->makeAdmin())->get(route('super-admin.koreksi.batch', $batchId))->assertForbidden();
         $this->actingAs($this->makeAdmin())->postJson(route('super-admin.koreksi.jalankan'), [
-            'aksi' => 'hapus_peserta_batch', 'batch_id' => $batchId,
+            'aksi' => 'keluarkan_batch', 'batch_id' => $batchId,
             'asesmen_ids' => $terdaftar->pluck('id')->implode(','), 'alasan' => 'alasan yang panjang',
         ])->assertForbidden();
         $this->assertSame(5, Asesmen::where('collective_batch_id', $batchId)->count());

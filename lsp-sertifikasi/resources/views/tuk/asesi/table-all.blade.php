@@ -33,7 +33,7 @@
                         <i class="bi bi-people"></i> Kolektif
                     </span>
                     <br>
-                    <small class="text-muted">Batch: {{ Str::limit($asesmen->collective_batch_id, 15) }}</small>
+                    <small class="text-muted">@if($asesmen->collective_batch_id)Batch: {{ Str::limit($asesmen->collective_batch_id, 15) }}@else<em>Tanpa batch</em>@endif</small>
                     @else
                     <span class="badge bg-success">
                         <i class="bi bi-person"></i> Mandiri
@@ -54,7 +54,7 @@
                             <i class="bi bi-eye"></i>
                         </a>
 
-                        @if($asesmen->is_collective)
+                        @if($asesmen->is_collective && $asesmen->collective_batch_id)
                         <a href="{{ route('tuk.batch.detail', $asesmen->collective_batch_id) }}"
                             class="btn btn-outline-primary" title="Lihat Batch">
                             <i class="bi bi-collection"></i>

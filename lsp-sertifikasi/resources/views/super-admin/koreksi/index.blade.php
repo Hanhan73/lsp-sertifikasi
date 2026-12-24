@@ -9,7 +9,7 @@
 
 <div class="alert alert-light border small mb-3">
     <i class="bi bi-info-circle me-1"></i>
-    Untuk membetulkan data yang tidak bisa diubah dari menu biasa: ganti skema, jenis, atau batch asesi, hapus peserta batch yang tidak jadi ikut, ganti TUK satu batch,
+    Untuk membetulkan data yang tidak bisa diubah dari menu biasa: ganti skema, jenis, atau batch asesi, keluarkan peserta yang tidak jadi ikut dari batch, ganti TUK satu batch,
     membuka kembali dokumen, mengeluarkan asesi dari jadwal, serta mengubah atau membatalkan jadwal yang sudah disetujui.
     Setiap koreksi wajib diberi alasan dan tercatat di <a href="{{ route('super-admin.audit.index') }}">Audit Log</a>.
 </div>
@@ -23,6 +23,31 @@
         </form>
     </div>
 </div>
+
+@if($tanpaBatch->isNotEmpty())
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white fw-semibold">
+        Peserta kolektif tanpa batch <span class="badge bg-warning text-dark">{{ $tanpaBatch->count() }}</span>
+        <div class="small text-muted fw-normal">Dikeluarkan dari batch, datanya tetap ada. Buka "Koreksi" → Pindah batch untuk memasukkan ke batch lain.</div>
+    </div>
+    <div class="table-responsive" style="max-height: 320px; overflow:auto">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Nama</th><th>TUK</th><th>Skema</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach($tanpaBatch as $a)
+                <tr>
+                    <td>{{ $a->full_name ?? $a->user?->name }}</td>
+                    <td class="small">{{ $a->tuk?->name ?? '-' }}</td>
+                    <td class="small">{{ $a->skema?->name ?? '-' }}</td>
+                    <td><span class="badge bg-{{ $a->status_badge }}">{{ $a->status_label }}</span></td>
+                    <td class="text-end"><a href="{{ route('super-admin.koreksi.asesi', $a) }}" class="btn btn-sm btn-outline-primary">Koreksi</a></td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+@endif
 
 @if(mb_strlen($q) >= 2)
 <div class="card border-0 shadow-sm mb-3">

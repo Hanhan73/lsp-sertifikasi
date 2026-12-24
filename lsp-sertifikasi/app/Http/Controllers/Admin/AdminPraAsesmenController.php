@@ -39,6 +39,7 @@ class AdminPraAsesmenController extends Controller
 
         $batches = Asesmen::with($relations)
             ->where('is_collective', true)
+            ->whereNotNull('collective_batch_id') // peserta "tanpa batch" tidak tampil sebagai batch
             ->where($visibleStatus)
             ->when(!$showAll, fn($q) => $q->whereIn('collective_batch_id', $activeBatchIds))
             ->orderBy('created_at')

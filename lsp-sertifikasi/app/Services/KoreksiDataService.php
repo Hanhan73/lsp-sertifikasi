@@ -92,7 +92,7 @@ class KoreksiDataService
             $p->tolak[] = 'Asesi mandiri ini sudah punya pembayaran terverifikasi. Selesaikan dulu dengan bendahara.';
         }
 
-        $p->dampak[] = 'Batch: ' . ($a->collective_batch_id ?? '(mandiri)') . " → {$batchId}";
+        $p->dampak[] = 'Batch: ' . ($a->collective_batch_id ?? ($a->is_collective ? '(tanpa batch)' : '(mandiri)')) . " → {$batchId}";
         if ($acuan->tuk_id !== $a->tuk_id) {
             $p->dampak[] = 'TUK: ' . ($a->tuk?->name ?? '-') . ' → ' . ($acuan->tuk?->name ?? '-');
         }
@@ -400,12 +400,11 @@ class KoreksiDataService
     // ═════════════════════════════════════════════════════════════════
     // 4. Batch kolektif
     // ═════════════════════════════════════════════════════════════════
-
     /**
-     * Peserta batch yang boleh dihapus (keluar dari batch): belum dijadwalkan.
+     * Peserta batch yang boleh dikeluarkan dari batch: belum dijadwalkan.
      * Yang sudah terjadwal harus dikeluarkan dari jadwal dulu (aksi "keluarkan").
      */
-    public const STATUS_BOLEH_HAPUS = ['registered', 'data_completed', 'payment_pending', 'pra_asesmen_started', 'verified', 'paid'];
+    public const STATUS_BOLEH_KELUAR = ['registered', 'data_completed', 'payment_pending', 'pra_asesmen_started', 'verified', 'paid'];
 
     /** @return \Illuminate\Support\Collection<int, Asesmen> */
     public function anggota(string $batchId)
@@ -415,8 +414,13 @@ class KoreksiDataService
             ->orderBy('full_name')->get();
     }
 
-    /** @param int[] $ids */
-    public function cekHapusPesertaBatch(string $batchId, array $ids): KoreksiPratinjau
+    /**
+     * Keluarkan peserta dari batch tanpa menghapus apa pun: peserta tetap kolektif di TUK yang sama,
+     * hanya tidak lagi punya batch ("tanpa batch"). Nanti bisa dipindah ke batch lain lewat koreksi asesi.
+     *
+     * @param int[] $ids
+     */
+    public function cekKeluarkanBatch(string $batchId, array $ids): KoreksiPratinjau
     {
         $p = new KoreksiPratinjau();
         $anggota = $this->anggota($batchId);
@@ -437,15 +441,13 @@ class KoreksiDataService
             return $p;
         }
         if ($dipilih->count() === $anggota->count()) {
-            $p->tolak[] = 'Tidak bisa menghapus semua peserta batch. Sisakan minimal satu peserta.';
+            $p->tolak[] = 'Tidak bisa mengeluarkan semua peserta batch. Sisakan minimal satu peserta.';
         }
 
         foreach ($dipilih as $a) {
             $nama = $a->full_name ?? $a->user?->name ?? "#{$a->id}";
-            if (!in_array($a->status, self::STATUS_BOLEH_HAPUS, true)) {
-                $p->tolak[] = "{$nama}: status {$a->status_label}. Peserta yang sudah dijadwalkan/diases tidak bisa dihapus; keluarkan dari jadwal dulu.";
-            } elseif ($a->schedule_id || filled($a->result)) {
-                $p->tolak[] = "{$nama}: sudah masuk jadwal. Keluarkan dari jadwal dulu.";
+            if ($a->schedule_id || filled($a->result) || !in_array($a->status, self::STATUS_BOLEH_KELUAR, true)) {
+                $p->tolak[] = "{$nama}: status {$a->status_label}. Peserta yang sudah dijadwalkan/diases dikeluarkan dari jadwal dulu.";
             } elseif ($a->payments->isNotEmpty()) {
                 $p->tolak[] = "{$nama}: sudah punya data pembayaran. Selesaikan dulu dengan bendahara.";
             }
@@ -454,13 +456,10 @@ class KoreksiDataService
             return $p;
         }
 
-        $p->dampak[] = "{$dipilih->count()} peserta dihapus dari batch {$batchId} beserta akun loginnya";
+        $p->dampak[] = "{$dipilih->count()} peserta dikeluarkan dari batch {$batchId} menjadi \"tanpa batch\"";
+        $p->dampak[] = 'Akun, data, dan dokumen peserta TIDAK dihapus; tetap kolektif di TUK ' . ($dipilih->first()->tuk?->name ?? '-');
         $p->dampak[] = 'Sisa peserta batch: ' . ($anggota->count() - $dipilih->count()) . " dari {$anggota->count()}";
-        $p->dampak[] = 'Daftar nama yang dihapus tercatat di Audit Log';
-        $lanjut = $dipilih->where('status', '!=', 'registered');
-        if ($lanjut->isNotEmpty()) {
-            $p->peringatan[] = "{$lanjut->count()} peserta sudah mengisi data/dokumen (APL-01, APL-02, dst.). Semuanya ikut terhapus permanen.";
-        }
+        $p->dampak[] = 'Bisa dimasukkan lagi ke batch mana pun lewat Koreksi Data → asesi → Pindah batch';
         if ($this->batchSudahDitagih($batchId)) {
             $p->peringatan[] = 'Batch ini sudah masuk invoice bendahara. Nominal invoice tidak berubah otomatis; beri tahu bendahara.';
         }
@@ -469,36 +468,28 @@ class KoreksiDataService
     }
 
     /** @param int[] $ids */
-    public function jalankanHapusPesertaBatch(string $batchId, array $ids, string $alasan): int
+    public function jalankanKeluarkanBatch(string $batchId, array $ids, string $alasan): int
     {
-        $this->pastikan($this->cekHapusPesertaBatch($batchId, $ids));
+        $this->pastikan($this->cekKeluarkanBatch($batchId, $ids));
         $dipilih = $this->anggota($batchId)->whereIn('id', array_map('intval', $ids));
 
-        $daftar = $dipilih->map(fn ($a) => [
-            'asesmen_id' => $a->id, 'nama' => $a->full_name, 'email' => $a->user?->email ?? $a->email, 'status' => $a->status,
-        ])->values()->all();
+        Asesmen::whereIn('id', $dipilih->pluck('id'))->update(['collective_batch_id' => null]);
 
-        $berkas = $dipilih->flatMap(fn ($a) => collect(['photo_path', 'ktp_path', 'document_path', 'pre_assessment_file'])
-            ->map(fn ($k) => $a->{$k})->filter())->values()->all();
-
-        DB::transaction(function () use ($dipilih) {
-            foreach ($dipilih as $a) {
-                $user = $a->user;
-                $a->delete();
-                // Akun login ikut dihapus hanya bila itu akun asesi yang tidak punya pendaftaran lain
-                if ($user && $user->role === 'asesi' && !$user->asesmens()->exists()) {
-                    $user->delete();
-                }
-            }
-        });
-
-        // Berkas unggahan dibuang setelah data terhapus (sama seperti hapus akun mandiri)
-        \Illuminate\Support\Facades\Storage::disk('public')->delete($berkas);
-
-        $this->audit('koreksi.hapus_peserta_batch', null, "Hapus {$dipilih->count()} peserta dari batch {$batchId}",
-            ['batch' => $batchId, 'peserta' => $daftar], ['jumlah_dihapus' => $dipilih->count()], $alasan);
+        $this->audit('koreksi.keluarkan_batch', null, "Keluarkan {$dipilih->count()} peserta dari batch {$batchId} (tanpa batch)",
+            ['batch' => $batchId, 'peserta' => $dipilih->map(fn ($a) => [
+                'asesmen_id' => $a->id, 'nama' => $a->full_name, 'status' => $a->status,
+            ])->values()->all()],
+            ['collective_batch_id' => null], $alasan);
 
         return $dipilih->count();
+    }
+
+    /** Peserta kolektif yang sedang tidak punya batch (hasil "keluarkan dari batch"). */
+    public function tanpaBatch(int $limit = 100)
+    {
+        return Asesmen::with(['tuk', 'skema', 'user'])
+            ->where('is_collective', true)->whereNull('collective_batch_id')
+            ->latest('updated_at')->limit($limit)->get();
     }
 
     public function cekTukBatch(string $batchId, int $tukId): KoreksiPratinjau

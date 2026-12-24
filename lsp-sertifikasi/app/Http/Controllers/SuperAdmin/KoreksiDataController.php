@@ -22,7 +22,7 @@ class KoreksiDataController extends Controller
 {
     public const AKSI_ASESI  = ['skema', 'batch', 'jenis_mandiri', 'tuk', 'buka_dokumen', 'keluarkan'];
     public const AKSI_JADWAL = ['ubah_jadwal', 'batal_jadwal'];
-    public const AKSI_BATCH  = ['hapus_peserta_batch', 'tuk_batch'];
+    public const AKSI_BATCH  = ['keluarkan_batch', 'tuk_batch'];
 
     public function __construct(private KoreksiDataService $svc) {}
 
@@ -69,7 +69,9 @@ class KoreksiDataController extends Controller
                 ->latest('assessment_date')->limit(20)->get();
         }
 
-        return view('super-admin.koreksi.index', compact('q', 'asesis', 'jadwals', 'batches'));
+        $tanpaBatch = $this->svc->tanpaBatch();
+
+        return view('super-admin.koreksi.index', compact('q', 'asesis', 'jadwals', 'batches', 'tanpaBatch'));
     }
 
     public function asesi(Asesmen $asesmen)
@@ -135,7 +137,7 @@ class KoreksiDataController extends Controller
         return view('super-admin.koreksi.jadwal', compact('schedule', 'cek'));
     }
 
-    /** Koreksi satu batch kolektif: hapus peserta Terdaftar, ganti TUK. */
+    /** Koreksi satu batch kolektif: keluarkan peserta dari batch, ganti TUK. */
     public function batch(string $batchId)
     {
         $anggota = $this->svc->anggota($batchId);
@@ -163,9 +165,9 @@ class KoreksiDataController extends Controller
         try {
             if (in_array($aksi, self::AKSI_BATCH, true)) {
                 $batchId = (string) $request->input('batch_id');
-                if ($aksi === 'hapus_peserta_batch') {
-                    $n = $this->svc->jalankanHapusPesertaBatch($batchId, $this->idsPeserta($request), $alasan);
-                    return response()->json(['success' => true, 'message' => "{$n} peserta dihapus dan tercatat di Audit Log."]);
+                if ($aksi === 'keluarkan_batch') {
+                    $n = $this->svc->jalankanKeluarkanBatch($batchId, $this->idsPeserta($request), $alasan);
+                    return response()->json(['success' => true, 'message' => "{$n} peserta dikeluarkan dari batch (tanpa batch) dan tercatat di Audit Log."]);
                 }
                 $this->svc->jalankanTukBatch($batchId, (int) $request->input('tuk_id'), $alasan);
             } elseif (in_array($aksi, self::AKSI_JADWAL, true)) {
@@ -202,8 +204,8 @@ class KoreksiDataController extends Controller
         if (in_array($aksi, self::AKSI_BATCH, true)) {
             $batchId = (string) $request->input('batch_id');
 
-            return $aksi === 'hapus_peserta_batch'
-                ? $this->svc->cekHapusPesertaBatch($batchId, $this->idsPeserta($request))
+            return $aksi === 'keluarkan_batch'
+                ? $this->svc->cekKeluarkanBatch($batchId, $this->idsPeserta($request))
                 : $this->svc->cekTukBatch($batchId, (int) $request->input('tuk_id'));
         }
 

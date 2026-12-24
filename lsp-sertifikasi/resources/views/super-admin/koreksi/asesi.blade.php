@@ -32,7 +32,7 @@
         </div>
         <div class="row small g-2">
             <div class="col-md-3"><span class="text-muted">Jenis</span><br>{{ $a->is_collective ? 'Kolektif' : 'Mandiri' }}</div>
-            <div class="col-md-3"><span class="text-muted">Batch</span><br><code>{{ $a->collective_batch_id ?? '-' }}</code></div>
+            <div class="col-md-3"><span class="text-muted">Batch</span><br><code>{{ $a->collective_batch_id ?? ($a->is_collective ? '(tanpa batch)' : '-') }}</code></div>
             <div class="col-md-3"><span class="text-muted">TUK</span><br>{{ $a->tuk?->name ?? '-' }}</div>
             <div class="col-md-3"><span class="text-muted">Skema</span><br>{{ $a->skema?->name ?? '-' }}</div>
             <div class="col-md-3"><span class="text-muted">Jadwal</span><br>
@@ -120,7 +120,7 @@
                 <form class="form-koreksi" data-judul="Ubah menjadi mandiri">
                     <input type="hidden" name="aksi" value="jenis_mandiri">
                     <input type="hidden" name="asesmen_id" value="{{ $a->id }}">
-                    <div class="form-text mb-2">Keluar dari batch {{ $a->collective_batch_id }}. Asesi wajib melalui verifikasi pembayaran mandiri.</div>
+                    <div class="form-text mb-2">Keluar dari batch {{ $a->collective_batch_id ?? '(tanpa batch)' }}. Asesi wajib melalui verifikasi pembayaran mandiri.</div>
                     <button class="btn btn-sm btn-outline-primary">Pratinjau</button>
                 </form>
             </div>

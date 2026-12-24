@@ -254,6 +254,7 @@ class TukController extends Controller
             ->get();
 
         $collectiveBatches = $asesmens->where('is_collective', true)
+            ->filter(fn ($a) => $a->collective_batch_id) // peserta "tanpa batch" tidak tampil sebagai batch
             ->groupBy('collective_batch_id')
             ->map(function ($batch) {
                 $batchData = $batch->first();

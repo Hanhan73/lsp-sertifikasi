@@ -6,8 +6,8 @@
 @endsection
 
 @php
-    // Sama dengan aturan di KoreksiDataService::cekHapusPesertaBatch (server tetap memeriksa ulang)
-    $bisaHapus = $anggota->filter(fn ($a) => in_array($a->status, \App\Services\KoreksiDataService::STATUS_BOLEH_HAPUS, true)
+    // Sama dengan aturan di KoreksiDataService::cekKeluarkanBatch (server tetap memeriksa ulang)
+    $bisaHapus = $anggota->filter(fn ($a) => in_array($a->status, \App\Services\KoreksiDataService::STATUS_BOLEH_KELUAR, true)
         && !$a->schedule_id && blank($a->result) && $a->payments->isEmpty());
     $terdaftar = $bisaHapus->where('status', 'registered');
     $tukSekarang = $anggota->map(fn ($a) => $a->tuk?->name ?? '-')->unique();
@@ -41,25 +41,25 @@
 </div>
 
 <div class="row g-3">
-    {{-- ── Hapus peserta dari batch (keluar / tidak jadi ikut) ───────── --}}
+    {{-- ── Keluarkan peserta dari batch (tidak jadi ikut / keluar) ─────── --}}
     <div class="col-lg-7">
         <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white fw-semibold text-danger">
-                Hapus peserta dari batch <span class="badge bg-secondary">{{ $bisaHapus->count() }} bisa dihapus</span>
+            <div class="card-header bg-white fw-semibold text-warning-emphasis">
+                Keluarkan peserta dari batch <span class="badge bg-secondary">{{ $bisaHapus->count() }} bisa dikeluarkan</span>
             </div>
             <div class="card-body">
-                <form class="form-koreksi" data-judul="Hapus peserta dari batch" id="formHapusPeserta">
-                    <input type="hidden" name="aksi" value="hapus_peserta_batch">
+                <form class="form-koreksi" data-judul="Keluarkan peserta dari batch" id="formHapusPeserta">
+                    <input type="hidden" name="aksi" value="keluarkan_batch">
                     <input type="hidden" name="batch_id" value="{{ $batchId }}">
                     <input type="hidden" name="asesmen_ids" id="idsPeserta" value="">
                     <p class="small mb-2">
-                        Untuk peserta yang tidak jadi ikut atau keluar dari batch. Pendaftaran, dokumennya,
-                        <strong>dan akun loginnya</strong> dihapus permanen. Hanya peserta yang belum dijadwalkan dan tanpa data pembayaran;
-                        peserta terjadwal dikeluarkan dulu dari jadwal (halaman koreksi asesi).
+                        Untuk peserta yang tidak jadi ikut atau keluar dari batch. Peserta menjadi <strong>tanpa batch</strong>:
+                        akun, data, dan dokumennya <strong>tidak dihapus</strong>, tetap kolektif di TUK yang sama, dan bisa dimasukkan
+                        lagi ke batch lain lewat koreksi asesi (Pindah batch). Hanya peserta yang belum dijadwalkan dan tanpa data pembayaran.
                     </p>
                     <div class="d-flex gap-2 mb-2 flex-wrap">
                         <button type="button" class="btn btn-sm btn-light border" data-pilih="registered">Pilih yang masih Terdaftar ({{ $terdaftar->count() }})</button>
-                        <button type="button" class="btn btn-sm btn-light border" data-pilih="semua">Pilih semua yang bisa dihapus</button>
+                        <button type="button" class="btn btn-sm btn-light border" data-pilih="semua">Pilih semua yang bisa dikeluarkan</button>
                         <button type="button" class="btn btn-sm btn-light border" data-pilih="kosong">Kosongkan</button>
                     </div>
                     <div class="border rounded p-2 mb-2" style="max-height: 360px; overflow:auto">
@@ -72,12 +72,12 @@
                                 {{ $a->full_name ?? $a->user?->name ?? '-' }}
                                 <span class="badge bg-{{ $a->status_badge }} fw-normal">{{ $a->status_label }}</span>
                                 <span class="text-muted">· {{ $a->user?->email ?? $a->email ?? '-' }}</span>
-                                @unless($boleh)<span class="text-muted fst-italic">· {{ $a->schedule_id ? 'terjadwal' : ($a->payments->isNotEmpty() ? 'ada pembayaran' : 'tidak bisa dihapus') }}</span>@endunless
+                                @unless($boleh)<span class="text-muted fst-italic">· {{ $a->schedule_id ? 'terjadwal' : ($a->payments->isNotEmpty() ? 'ada pembayaran' : 'tidak bisa dikeluarkan') }}</span>@endunless
                             </label>
                         </div>
                         @endforeach
                     </div>
-                    <button class="btn btn-sm btn-outline-danger">Pratinjau penghapusan (<span id="jumlahPilih">0</span>)</button>
+                    <button class="btn btn-sm btn-outline-warning">Pratinjau (<span id="jumlahPilih">0</span> peserta)</button>
                 </form>
             </div>
         </div>

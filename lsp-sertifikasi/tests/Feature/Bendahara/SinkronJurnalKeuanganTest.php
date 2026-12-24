@@ -180,6 +180,45 @@ class SinkronJurnalKeuanganTest extends TestCase
         $this->assertSame('2026-04-10', $this->tanggalJurnal(BiayaOperasional::class, $biaya->id));
     }
 
+    public function test_jurnal_tidak_cocok_dihapus_atau_dibuat_ulang(): void
+    {
+        [$honor, , $bendahara] = $this->siapkan();
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki')->expectsConfirmation('Buat 4 jurnal yang hilang?', 'yes');
+
+        // 1) nominal kwitansi berubah setelah dijurnal → jurnal dibuat ulang dengan nominal baru
+        $honor->forceFill(['total' => 250000])->save();
+        // 2) jurnal "dibayar" untuk kwitansi yang sudah dihapus → jurnalnya dihapus
+        $this->actingAs($bendahara);
+        $yatim = JournalEntry::create([
+            'tanggal' => '2026-05-01', 'nomor' => 'JU-YATIM', 'keterangan' => 'yatim',
+            'ref_type' => HonorPayment::class, 'ref_id' => 99999, 'created_by' => $bendahara->id,
+        ]);
+        JournalEntryLine::create(['journal_entry_id' => $yatim->id,
+            'chart_of_account_id' => ChartOfAccount::where('kode', '2-001')->value('id'), 'debit' => 1170000, 'kredit' => 0]);
+        JournalEntryLine::create(['journal_entry_id' => $yatim->id,
+            'chart_of_account_id' => ChartOfAccount::where('kode', '1-002')->value('id'), 'debit' => 0, 'kredit' => 1170000]);
+
+        $this->artisan('keuangan:sinkron-jurnal')
+            ->expectsOutputToContain('JURNAL TIDAK COCOK')
+            ->assertSuccessful();
+
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki')
+            ->expectsConfirmation('Perbaiki 3 jurnal yang tidak cocok?', 'yes')
+            ->expectsOutputToContain('Berhasil: 3 | Gagal: 0')
+            ->assertSuccessful();
+
+        $this->assertNull(JournalEntry::find($yatim->id));
+        foreach ([HonorPayment::class . '_dibuat', HonorPayment::class] as $ref) {
+            $e = JournalEntry::where('ref_type', $ref)->where('ref_id', $honor->id)->withSum('lines as d', 'debit')->first();
+            $this->assertSame(250000.0, (float) $e->d);
+        }
+        $this->assertSame('2026-02-10', $this->tanggalJurnal(HonorPayment::class . '_dibuat', $honor->id));
+        $this->assertSame('2026-02-15', $this->tanggalJurnal(HonorPayment::class, $honor->id));
+
+        $this->artisan('keuangan:sinkron-jurnal')
+            ->expectsOutput('Tidak ada jurnal yang tidak cocok.')->assertSuccessful();
+    }
+
     public function test_dashboard_bendahara_memperingatkan_jurnal_hilang(): void
     {
         [, , $bendahara] = $this->siapkan();

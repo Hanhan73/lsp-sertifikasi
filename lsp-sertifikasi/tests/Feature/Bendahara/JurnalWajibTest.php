@@ -166,6 +166,53 @@ class JurnalWajibTest extends TestCase
         $this->assertSame(0, JournalEntry::count());
     }
 
+    public function test_hapus_kwitansi_bercicilan_membatalkan_jurnal_pelunasan_hutang(): void
+    {
+        [$asesor, $schedule, $bendahara] = $this->siapkanHonor();
+        $this->buatKwitansi($asesor, $schedule, $bendahara)->assertSessionHasNoErrors();
+        $honor  = HonorPayment::firstOrFail();
+        $hutang = OtherReceivable::create([
+            'coa_id' => ChartOfAccount::where('kode', '1-004')->value('id'), 'jenis' => 'pinjaman',
+            'asesor_id' => $asesor->id, 'nama_pihak' => 'Asesor', 'uraian' => 'Pinjaman', 'jumlah' => 100000,
+            'tanggal' => today()->subMonth(), 'status' => 'outstanding', 'created_by' => $bendahara->id,
+        ]);
+        $this->actingAs($bendahara)->post(route('bendahara.honor.payment.bukti', $honor), [
+            'bukti_transfer'          => UploadedFile::fake()->create('bukti.pdf', 50, 'application/pdf'),
+            'deduction_receivable_id' => $hutang->id,
+            'deduction_amount'        => 100000,
+        ])->assertSessionHas('success');
+        $this->assertTrue(JournalEntry::existsFor(OtherReceivable::class . '_lunas', $hutang->id));
+
+        $this->actingAs($bendahara)->deleteJson(route('bendahara.honor.payment.destroy', $honor))->assertOk();
+
+        $this->assertSame('outstanding', $hutang->fresh()->status);
+        $this->assertFalse(JournalEntry::existsFor(OtherReceivable::class . '_lunas', $hutang->id));
+        $this->assertSame([], Storage::disk('private')->allFiles());
+    }
+
+    public function test_pembayaran_terverifikasi_tidak_bisa_ditimpa_upload_ulang_atau_ditolak(): void
+    {
+        $payment   = $this->paymentPending();
+        $asesmen   = $payment->asesmen;
+        $asesmen->update(['is_collective' => false, 'fee_amount' => 500000]);
+        $bendahara = $this->makeUserWithRole('bendahara');
+
+        $this->actingAs($bendahara)->post(route('bendahara.payments.verify', $payment))->assertSessionHas('success');
+        $this->assertSame('data_completed', $asesmen->fresh()->status);
+
+        // Asesi mencoba upload ulang → ditolak, pembayaran tetap verified
+        $this->actingAs($asesmen->user)->post(route('asesi.payment.upload-bukti'), [
+            'proof'  => UploadedFile::fake()->create('bukti.pdf', 50, 'application/pdf'),
+            'method' => 'transfer',
+        ])->assertRedirect();
+        $this->assertSame('verified', $payment->fresh()->status);
+
+        // Admin menolak pembayaran yang sudah dijurnal lunas → ditolak
+        $this->actingAs($this->makeAdmin())->post(route('admin.payments.verify', $payment), ['status' => 'rejected'])
+            ->assertSessionHas('error');
+        $this->assertSame('verified', $payment->fresh()->status);
+    }
+
     public function test_verifikasi_oleh_admin_juga_membuat_jurnal(): void
     {
         $payment = $this->paymentPending();

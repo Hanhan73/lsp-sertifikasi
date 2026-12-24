@@ -137,6 +137,8 @@ class BendaharaController extends Controller
     public function reject(Request $request, Payment $payment)
     {
         abort_if($payment->status === 'verified', 422, 'Pembayaran sudah terverifikasi, tidak bisa ditolak.');
+        abort_if(\App\Models\JournalEntry::existsFor(Payment::class, $payment->id), 422,
+            'Pembayaran ini sudah tercatat lunas di jurnal keuangan, tidak bisa ditolak.');
 
         $request->validate([
             'rejection_notes' => 'required|string|max:500',

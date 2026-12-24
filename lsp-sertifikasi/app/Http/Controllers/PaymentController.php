@@ -55,6 +55,19 @@ public function uploadBukti(Request $request)
                 ->with('info', 'Pembayaran sudah selesai.');
         }
 
+        // Pembayaran yang sudah diverifikasi / dijurnal lunas tidak boleh tertimpa upload ulang
+        // (status asesmen kembali ke data_completed setelah verifikasi, jadi cek di atas tidak cukup).
+        $sudahLunas = Payment::where('asesmen_id', $asesmen->id)->where('payment_phase', 'full')
+            ->where(fn ($q) => $q->where('status', 'verified')
+                ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('journal_entries')
+                    ->where('journal_entries.ref_type', Payment::class)
+                    ->whereColumn('journal_entries.ref_id', 'payments.id')))
+            ->exists();
+        if ($sudahLunas) {
+            return redirect()->route('asesi.dashboard')
+                ->with('info', 'Pembayaran Anda sudah diverifikasi.');
+        }
+
         $request->validate([
             'proof'  => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'method' => 'required|in:transfer,qris',

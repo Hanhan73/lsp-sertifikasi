@@ -108,8 +108,9 @@ class PaymentController extends Controller
                 ->with('warning', 'Pembayaran sudah terverifikasi otomatis oleh sistem.');
         }
 
+        // Sudah ada jurnal pelunasan → tidak boleh ditolak, apa pun status tercatatnya
         $berjurnal = \App\Models\JournalEntry::existsFor(Payment::class, $payment->id);
-        if ($request->status === 'rejected' && $payment->status === 'verified' && $berjurnal) {
+        if ($request->status === 'rejected' && $berjurnal) {
             return back()->with('error', 'Pembayaran ini sudah tercatat di jurnal keuangan dan tidak bisa ditolak dari sini. Hubungi bendahara.');
         }
 

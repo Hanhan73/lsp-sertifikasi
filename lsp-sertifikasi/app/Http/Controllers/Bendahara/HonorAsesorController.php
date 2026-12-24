@@ -396,13 +396,20 @@ class HonorAsesorController extends Controller
             ])->withInput();
         }
 
-        $pertama  = $honor->isMenunggu();
-        $fileLama = $honor->bukti_transfer_path;
-        $file     = $request->file('bukti_transfer');
-        $path     = $file->store("honor/bukti-transfer/{$honor->id}", 'private');
+        $file = $request->file('bukti_transfer');
+        $path = $file->store("honor/bukti-transfer/{$honor->id}", 'private');
 
         \DB::beginTransaction();
         try {
+            // Kunci baris & periksa ulang: dua upload bersamaan tidak boleh sama-sama "upload pertama"
+            // atau sama-sama memotong cicilan.
+            $honor = HonorPayment::lockForUpdate()->findOrFail($honor->id);
+            if ($adaCicilanBaru && $honor->deduction_receivable_id) {
+                throw new \RuntimeException('Kwitansi ini sudah punya potongan cicilan. Ganti bukti tanpa mengisi cicilan.');
+            }
+            $pertama  = $honor->isMenunggu();
+            $fileLama = $honor->bukti_transfer_path;
+
             $updateData = [
                 'bukti_transfer_path' => $path,
                 'bukti_transfer_name' => $file->getClientOriginalName(),
@@ -424,6 +431,10 @@ class HonorAsesorController extends Controller
 
                 $receivable = \App\Models\OtherReceivable::lockForUpdate()->find($request->deduction_receivable_id);
                 if ($receivable) {
+                    if ((float) $request->deduction_amount > (float) $receivable->sisa) {
+                        throw new \RuntimeException('Nominal cicilan melebihi sisa hutang (Rp '
+                            . number_format($receivable->sisa, 0, ',', '.') . ').');
+                    }
                     $newLunas = (float) ($receivable->jumlah_lunas ?? 0) + (float) $request->deduction_amount;
                     $sisa     = (float) $receivable->jumlah - $newLunas;
                     $receivable->update([
@@ -492,6 +503,9 @@ class HonorAsesorController extends Controller
         try {
             $asesorId = $honor->asesor_id;
 
+            // Jurnal beban/utang honor kwitansi ini ikut dihapus (dulu tertinggal → beban & utang dobel)
+            app(JournalService::class)->hapusJurnal(HonorPayment::class . '_dibuat', $honor->id);
+
             $honor->details()->delete();
             $honor->delete();
 
@@ -531,7 +545,7 @@ class HonorAsesorController extends Controller
 
             // Balikin cicilan hutang kalau kwitansi ini pernah dipakai untuk nyicil
             if ($honor->deduction_receivable_id && $honor->deduction_amount) {
-                $receivable = OtherReceivable::find($honor->deduction_receivable_id);
+                $receivable = OtherReceivable::lockForUpdate()->find($honor->deduction_receivable_id);
                 if ($receivable) {
                     $newLunas = max(0, (float) ($receivable->jumlah_lunas ?? 0) - (float) $honor->deduction_amount);
                     $sisa     = (float) $receivable->jumlah - $newLunas;
@@ -540,13 +554,14 @@ class HonorAsesorController extends Controller
                         'status'        => $sisa <= 0 ? 'lunas' : ($newLunas > 0 ? 'cicilan' : 'outstanding'),
                         'tanggal_lunas' => $sisa <= 0 ? $receivable->tanggal_lunas : null,
                     ]);
+                    // Tidak lunas lagi → jurnal pelunasannya ikut dibatalkan
+                    if ($receivable->status !== 'lunas') {
+                        app(JournalService::class)->hapusJurnal(OtherReceivable::class . '_lunas', $receivable->id);
+                    }
                 }
             }
 
-            // Hapus file bukti transfer
-            if ($honor->bukti_transfer_path) {
-                Storage::disk('private')->delete($honor->bukti_transfer_path);
-            }
+            $fileBukti = $honor->bukti_transfer_path; // dihapus setelah commit
 
             // Hapus SEMUA jurnal terkait kwitansi ini — jurnal "dibuat" (beban honor)
             // dan jurnal "dibayar" (pelunasan bank), beserta baris-barisnya.
@@ -567,6 +582,10 @@ class HonorAsesorController extends Controller
 
             DB::commit();
 
+            if ($fileBukti) {
+                Storage::disk('private')->delete($fileBukti);
+            }
+
             return response()->json([
                 'success'  => true,
                 'message'  => 'Kwitansi honor & jurnal terkait berhasil dihapus.',
@@ -574,10 +593,9 @@ class HonorAsesorController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            \Log::error('[HonorAsesor][destroy] ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal menghapus kwitansi: ' . $e->getMessage(),
+                'message' => 'Gagal menghapus kwitansi: ' . $this->alasanGagal($e),
             ], 500);
         }
     }

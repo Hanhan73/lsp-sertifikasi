@@ -84,6 +84,72 @@ class CekJurnalService
         return $baris;
     }
 
+    /**
+     * Jurnal yang ADA tapi tidak cocok lagi dengan sumbernya (honor & pembayaran asesi):
+     * sumbernya sudah dihapus, statusnya bukan lunas, atau nominalnya beda.
+     * Tiap baris: jenis, jurnal_id, nomor, tanggal, nominal_jurnal, nominal_sumber, masalah,
+     * user_id, perbaiki (closure: hapus, lalu buat ulang bila sumbernya masih sah).
+     */
+    public function tidakCocok(?string $grup = null): Collection
+    {
+        $j    = $this->jurnal;
+        $cek  = [];
+        if (!$grup || $grup === 'honor') {
+            $cek[] = ['Honor dibuat', HonorPayment::class . '_dibuat', fn ($id) => HonorPayment::find($id),
+                fn ($h) => null, fn ($h) => (float) $h->total,
+                fn ($h) => $j->jurnalHonorDibuat($h->fresh(['asesor']), self::tgl($h->tanggal_kwitansi ?? $h->created_at))];
+            $cek[] = ['Honor dibayar', HonorPayment::class, fn ($id) => HonorPayment::find($id),
+                fn ($h) => in_array($h->status, ['sudah_dibayar', 'dikonfirmasi'], true) && $h->dibayar_at
+                    ? null : 'kwitansi belum berstatus dibayar', fn ($h) => (float) $h->total,
+                fn ($h) => $j->jurnalHonorDibayar($h->fresh(['asesor']))];
+        }
+        if (!$grup || $grup === 'pembayaran') {
+            $cek[] = ['Pelunasan asesi', Payment::class, fn ($id) => Payment::find($id),
+                fn ($p) => $p->status === 'verified' ? null : 'pembayaran tidak berstatus verified',
+                fn ($p) => (float) $p->amount,
+                fn ($p) => $j->jurnalPiutangLunas($p->fresh(['asesmen.skema']), self::tgl($p->verified_at))];
+        }
+
+        $hasil = collect();
+        foreach ($cek as [$label, $refType, $cari, $statusSalah, $nominal, $buatUlang]) {
+            $entries = \App\Models\JournalEntry::where('ref_type', $refType)
+                ->withSum('lines as total_debit', 'debit')->orderBy('tanggal')->get();
+
+            foreach ($entries as $e) {
+                $sumber  = $cari($e->ref_id);
+                $masalah = !$sumber ? 'sumber sudah dihapus' : $statusSalah($sumber);
+                $nilai   = $sumber ? $nominal($sumber) : null;
+                if (!$masalah && round($nilai, 2) !== round((float) $e->total_debit, 2)) {
+                    $masalah = 'nominal beda';
+                }
+                if (!$masalah) {
+                    continue;
+                }
+
+                $ulang = $masalah === 'nominal beda';
+                $hasil->push([
+                    'jenis'          => $label,
+                    'jurnal_id'      => $e->id,
+                    'nomor'          => $e->nomor,
+                    'tanggal'        => self::tgl($e->tanggal),
+                    'nominal_jurnal' => (float) $e->total_debit,
+                    'nominal_sumber' => $nilai,
+                    'masalah'        => $masalah,
+                    'tindakan'       => $ulang ? 'buat ulang' : 'hapus jurnal',
+                    'user_id'        => $e->created_by,
+                    'perbaiki'       => function () use ($j, $refType, $e, $ulang, $sumber, $buatUlang) {
+                        $j->hapusJurnal($refType, $e->ref_id);
+                        if ($ulang) {
+                            $buatUlang($sumber);
+                        }
+                    },
+                ]);
+            }
+        }
+
+        return $hasil;
+    }
+
     // ─────────────────────────────────────────────────────────────────────
 
     private function tanpaJurnal(Builder $q, string $refType): Builder

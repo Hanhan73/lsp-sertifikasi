@@ -58,38 +58,71 @@ class SinkronJurnalKeuangan extends Command
         }
 
         $tugas = $cek->daftar($jenis);
+        $salah = $cek->tidakCocok($jenis);
 
-        if ($tugas->isEmpty()) {
+        if ($tugas->isEmpty() && $salah->isEmpty()) {
             $this->info('Tidak ada jurnal yang hilang.');
+            $this->info('Tidak ada jurnal yang tidak cocok.');
             return self::SUCCESS;
         }
 
-        $this->table(
-            ['Jenis', 'ID', 'Nomor / Nama', 'Tanggal Jurnal', 'Nominal', 'Catatan'],
-            $tugas->map(fn ($t) => [
-                $t['jenis'], $t['id'], mb_strimwidth((string) $t['label'], 0, 45, '…'),
-                $t['tanggal'] ? Carbon::parse($t['tanggal'])->format('d/m/Y') : '-',
-                'Rp ' . number_format($t['nominal'], 0, ',', '.'),
-                $t['catatan'],
-            ])
-        );
-
         $bisa = $tugas->filter(fn ($t) => $t['jalankan'] !== null);
-        $tugas->groupBy('jenis')->each(fn ($g, $nama) => $this->line(sprintf(
-            '%-19s %3d jurnal hilang, total Rp %s', $nama . ':', $g->count(),
-            number_format($g->sum('nominal'), 0, ',', '.')
-        )));
-        if ($bisa->count() < $tugas->count()) {
-            $this->warn(($tugas->count() - $bisa->count()) . ' baris dilewati (lihat kolom Catatan).');
+
+        if ($tugas->isNotEmpty()) {
+            $this->line('<options=bold>JURNAL HILANG</>');
+            $this->table(
+                ['Jenis', 'ID', 'Nomor / Nama', 'Tanggal Jurnal', 'Nominal', 'Catatan'],
+                $tugas->map(fn ($t) => [
+                    $t['jenis'], $t['id'], mb_strimwidth((string) $t['label'], 0, 45, '…'),
+                    $t['tanggal'] ? Carbon::parse($t['tanggal'])->format('d/m/Y') : '-',
+                    $this->rp($t['nominal']),
+                    $t['catatan'],
+                ])
+            );
+            $tugas->groupBy('jenis')->each(fn ($g, $nama) => $this->line(sprintf(
+                '%-19s %3d jurnal hilang, total %s', $nama . ':', $g->count(), $this->rp($g->sum('nominal'))
+            )));
+            if ($bisa->count() < $tugas->count()) {
+                $this->warn(($tugas->count() - $bisa->count()) . ' baris dilewati (lihat kolom Catatan).');
+            }
+        } else {
+            $this->info('Tidak ada jurnal yang hilang.');
+        }
+
+        if ($salah->isNotEmpty()) {
+            $this->newLine();
+            $this->line('<options=bold>JURNAL TIDAK COCOK DENGAN SUMBERNYA</>');
+            $this->table(
+                ['Jenis', 'Jurnal', 'Tanggal', 'Nominal Jurnal', 'Nominal Sumber', 'Masalah', 'Tindakan'],
+                $salah->map(fn ($s) => [
+                    $s['jenis'], $s['nomor'],
+                    $s['tanggal'] ? Carbon::parse($s['tanggal'])->format('d/m/Y') : '-',
+                    $this->rp($s['nominal_jurnal']),
+                    $s['nominal_sumber'] === null ? '-' : $this->rp($s['nominal_sumber']),
+                    $s['masalah'], $s['tindakan'],
+                ])
+            );
         }
 
         if (!$this->option('perbaiki')) {
             $this->newLine();
-            $this->comment('Belum ada yang diubah. Jalankan dengan --perbaiki untuk membuat jurnal di atas.');
+            $this->comment('Belum ada yang diubah. Jalankan dengan --perbaiki untuk memperbaiki jurnal di atas.');
             return self::SUCCESS;
         }
 
-        if ($bisa->isEmpty() || !$this->confirm("Buat {$bisa->count()} jurnal yang hilang?", true)) {
+        $jalan = collect();
+        if ($bisa->isNotEmpty() && $this->confirm("Buat {$bisa->count()} jurnal yang hilang?", true)) {
+            $jalan = $jalan->merge($bisa->map(fn ($t) => [
+                'judul' => "{$t['jenis']} #{$t['id']} {$t['label']}", 'user_id' => $t['user_id'], 'aksi' => $t['jalankan'],
+            ]));
+        }
+        if ($salah->isNotEmpty() && $this->confirm("Perbaiki {$salah->count()} jurnal yang tidak cocok?", true)) {
+            $jalan = $jalan->merge($salah->map(fn ($s) => [
+                'judul' => "{$s['jenis']} {$s['nomor']} ({$s['tindakan']})", 'user_id' => $s['user_id'], 'aksi' => $s['perbaiki'],
+            ]));
+        }
+
+        if ($jalan->isEmpty()) {
             $this->line('Tidak ada yang dibuat.');
             return self::SUCCESS;
         }
@@ -98,7 +131,7 @@ class SinkronJurnalKeuangan extends Command
         $berhasil = 0;
         $gagal    = 0;
 
-        foreach ($bisa as $t) {
+        foreach ($jalan as $t) {
             try {
                 $user = ($t['user_id'] ? User::find($t['user_id']) : null) ?? $cadangan;
                 if (!$user) {
@@ -106,11 +139,11 @@ class SinkronJurnalKeuangan extends Command
                 }
                 Auth::setUser($user); // journal_entries.created_by wajib diisi
 
-                DB::transaction($t['jalankan']);
-                $this->info("  ✔ {$t['jenis']} #{$t['id']} {$t['label']}");
+                DB::transaction($t['aksi']);
+                $this->info("  ✔ {$t['judul']}");
                 $berhasil++;
             } catch (\Throwable $e) {
-                $this->error("  ✘ {$t['jenis']} #{$t['id']} {$t['label']} — GAGAL: {$e->getMessage()}");
+                $this->error("  ✘ {$t['judul']} — GAGAL: {$e->getMessage()}");
                 $gagal++;
             }
         }
@@ -119,5 +152,10 @@ class SinkronJurnalKeuangan extends Command
         $this->info("Selesai. Berhasil: {$berhasil} | Gagal: {$gagal}");
 
         return $gagal > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function rp(float $n): string
+    {
+        return 'Rp ' . number_format($n, 0, ',', '.');
     }
 }

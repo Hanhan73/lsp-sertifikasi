@@ -45,6 +45,7 @@ class HonorMenyusulTest extends TestCase
 
     public function test_bendahara_melihat_dan_membuat_kwitansi_jadwal_menyusul(): void
     {
+        $this->seed(\Database\Seeders\ChartOfAccountSeeder::class); // kwitansi wajib berjurnal
         [$schedule, $asesor] = $this->schedule(true);
         $bendahara = $this->makeUserWithRole('bendahara');
 

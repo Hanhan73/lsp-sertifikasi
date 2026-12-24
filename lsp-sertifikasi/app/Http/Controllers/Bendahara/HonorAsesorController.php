@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Bendahara;
 
+use App\Http\Controllers\Concerns\PesanGagal;
 use App\Http\Controllers\Controller;
 use App\Models\Asesor;
 use App\Models\HonorPayment;
@@ -17,6 +18,8 @@ use App\Services\JournalService;
 
 class HonorAsesorController extends Controller
 {
+    use PesanGagal;
+
     private const TANPA_UANG_HARIAN = [
         'uang_harian_per_hari' => null,
         'uang_harian_hari'     => null,
@@ -194,12 +197,9 @@ class HonorAsesorController extends Controller
                 HonorPaymentDetail::create(array_merge(['honor_payment_id' => $honor->id], $d));
             }
 
-            // Setelah detail tersimpan: jurnal membaca uang harian dari detail
-            try {
-                app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']));
-            } catch (\Exception $e) {
-                \Log::warning('Gagal buat jurnal honor dibuat: ' . $e->getMessage());
-            }
+            // Setelah detail tersimpan: jurnal membaca uang harian dari detail.
+            // Jurnal gagal → kwitansi ikut dibatalkan (tidak boleh ada kwitansi tanpa jurnal).
+            app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']));
 
             DB::commit();
             \App\Services\AuditLogger::log('honor.bayar', $honor, "Buat kwitansi honor asesor #{$honor->asesor_id}", ['total' => $honor->total]);
@@ -209,7 +209,7 @@ class HonorAsesorController extends Controller
                 ->with('success', 'Kwitansi honor berhasil dibuat.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+            return back()->with('error', 'Kwitansi TIDAK dibuat. ' . $this->alasanGagal($e));
         }
     }
 
@@ -260,37 +260,32 @@ class HonorAsesorController extends Controller
         $details    = $honor->details()->get();
         $uangHarian = $this->uangHarianDari($request, $details->pluck('schedule_id')->all(), 'edit_uang_harian');
 
-        DB::transaction(function () use ($honor, $details, $uangHarian) {
-            foreach ($details as $detail) {
-                $detail->update($uangHarian[$detail->schedule_id] ?? self::TANPA_UANG_HARIAN);
-            }
-
-            $totalLama = (float) $honor->total;
-            $honor->update(['total' => $details->sum(fn ($d) => (int) $d->subtotal + (int) $d->uang_harian)]);
-
-            // Jurnal pengakuan beban ikut total baru: hapus yang lama, buat ulang.
-            $refType = HonorPayment::class . '_dibuat';
-            $entries = \App\Models\JournalEntry::where('ref_type', $refType)->where('ref_id', $honor->id)->pluck('id');
-            $adaJurnal = $entries->isNotEmpty();
-            \App\Models\JournalEntryLine::whereIn('journal_entry_id', $entries)->delete();
-            \App\Models\JournalEntry::whereIn('id', $entries)->delete();
-
-            try {
-                // Tetap di tanggal kwitansi, bukan tanggal edit
-                app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']), $honor->tanggal_kwitansi?->toDateString());
-            } catch (\Exception $e) {
-                // Jurnal lama ada → wajib terbentuk lagi; batalkan semua perubahan.
-                if ($adaJurnal) {
-                    throw $e;
+        try {
+            DB::transaction(function () use ($honor, $details, $uangHarian) {
+                foreach ($details as $detail) {
+                    $detail->update($uangHarian[$detail->schedule_id] ?? self::TANPA_UANG_HARIAN);
                 }
-                \Log::warning('Gagal buat jurnal honor (edit uang harian): ' . $e->getMessage());
-            }
 
-            \App\Services\AuditLogger::log('honor.uang_harian', $honor, "Ubah uang harian kwitansi {$honor->nomor_kwitansi}", [
-                'total_lama' => $totalLama,
-                'total_baru' => (float) $honor->total,
-            ]);
-        });
+                $totalLama = (float) $honor->total;
+                $honor->update(['total' => $details->sum(fn ($d) => (int) $d->subtotal + (int) $d->uang_harian)]);
+
+                // Jurnal pengakuan beban ikut total baru: hapus yang lama, buat ulang.
+                $refType = HonorPayment::class . '_dibuat';
+                $entries = \App\Models\JournalEntry::where('ref_type', $refType)->where('ref_id', $honor->id)->pluck('id');
+                \App\Models\JournalEntryLine::whereIn('journal_entry_id', $entries)->delete();
+                \App\Models\JournalEntry::whereIn('id', $entries)->delete();
+
+                // Tetap di tanggal kwitansi, bukan tanggal edit. Gagal → semua perubahan dibatalkan.
+                app(JournalService::class)->jurnalHonorDibuat($honor->fresh(['asesor']), $honor->tanggal_kwitansi?->toDateString());
+
+                \App\Services\AuditLogger::log('honor.uang_harian', $honor, "Ubah uang harian kwitansi {$honor->nomor_kwitansi}", [
+                    'total_lama' => $totalLama,
+                    'total_baru' => (float) $honor->total,
+                ]);
+            });
+        } catch (\Exception $e) {
+            return back()->with('error', 'Uang harian TIDAK diubah. ' . $this->alasanGagal($e));
+        }
 
         return redirect()
             ->route('bendahara.honor.payment.show', $honor)
@@ -393,41 +388,41 @@ class HonorAsesorController extends Controller
             }
         }
 
+        $adaCicilanBaru = $request->filled('deduction_receivable_id') && $request->filled('deduction_amount');
+        if ($adaCicilanBaru && $honor->deduction_receivable_id) {
+            // Cicilan sudah dipotong dari honor ini; memotong lagi akan menggandakan pelunasan hutang.
+            return back()->withErrors([
+                'deduction_amount' => 'Kwitansi ini sudah punya potongan cicilan. Ganti bukti tanpa mengisi cicilan.',
+            ])->withInput();
+        }
+
+        $pertama  = $honor->isMenunggu();
+        $fileLama = $honor->bukti_transfer_path;
+        $file     = $request->file('bukti_transfer');
+        $path     = $file->store("honor/bukti-transfer/{$honor->id}", 'private');
+
         \DB::beginTransaction();
         try {
-            // Hapus file lama
-            if ($honor->bukti_transfer_path) {
-                \Storage::disk('private')->delete($honor->bukti_transfer_path);
-            }
-
-            $file = $request->file('bukti_transfer');
-            $path = $file->store("honor/bukti-transfer/{$honor->id}", 'private');
-
-            // Base update data
             $updateData = [
-                'bukti_transfer_path'     => $path,
-                'bukti_transfer_name'     => $file->getClientOriginalName(),
-                'deduction_receivable_id' => null,
-                'deduction_amount'        => null,
-                'deduction_note'          => null,
+                'bukti_transfer_path' => $path,
+                'bukti_transfer_name' => $file->getClientOriginalName(),
             ];
 
-            // Kalau masih menunggu → ubah ke sudah_dibayar + catat waktu bayar
-            if ($honor->isMenunggu()) {
-                $updateData['status']      = 'sudah_dibayar';
-                $updateData['dibayar_at']  = now();
+            // Kalau masih menunggu → ubah ke sudah_dibayar + catat waktu bayar.
+            // Kalau sudah_dibayar/dikonfirmasi → status tidak diubah, hanya file bukti.
+            if ($pertama) {
+                $updateData['status']       = 'sudah_dibayar';
+                $updateData['dibayar_at']   = now();
                 $updateData['dibayar_oleh'] = \Auth::id();
             }
-            // Kalau sudah_dibayar atau dikonfirmasi → JANGAN ubah status
-            // Hanya update file bukti saja
 
-            // Simpan cicilan kalau diisi
-            if ($request->filled('deduction_receivable_id') && $request->filled('deduction_amount')) {
+            $receivable = null;
+            if ($adaCicilanBaru) {
                 $updateData['deduction_receivable_id'] = $request->deduction_receivable_id;
                 $updateData['deduction_amount']        = $request->deduction_amount;
                 $updateData['deduction_note']          = $request->deduction_note;
 
-                $receivable = \App\Models\OtherReceivable::find($request->deduction_receivable_id);
+                $receivable = \App\Models\OtherReceivable::lockForUpdate()->find($request->deduction_receivable_id);
                 if ($receivable) {
                     $newLunas = (float) ($receivable->jumlah_lunas ?? 0) + (float) $request->deduction_amount;
                     $sisa     = (float) $receivable->jumlah - $newLunas;
@@ -441,40 +436,43 @@ class HonorAsesorController extends Controller
 
             $honor->update($updateData);
 
-            // Jurnal hanya saat upload pertama
-            if ($honor->wasChanged('status') && $honor->status === 'sudah_dibayar') {
-                try {
-                    app(\App\Services\JournalService::class)->jurnalHonorDibayar($honor->fresh(['asesor']));
-                } catch (\Exception $e) {
-                    \Log::warning('Gagal buat jurnal honor dibayar: ' . $e->getMessage());
-                }
+            // Jurnal gagal → seluruh upload dibatalkan (tidak boleh ada honor dibayar tanpa jurnal)
+            $jurnal = app(JournalService::class);
+            if ($pertama && !\App\Models\JournalEntry::existsFor(HonorPayment::class, $honor->id)) {
+                $jurnal->jurnalHonorDibayar($honor->fresh(['asesor']));
+            }
+            if ($receivable?->status === 'lunas'
+                && !\App\Models\JournalEntry::existsFor(OtherReceivable::class . '_lunas', $receivable->id)) {
+                $jurnal->jurnalPiutangLainnyaLunas($receivable->fresh(['coa']));
+            }
 
-                // Notifikasi ke asesor
-                if ($honor->asesor && method_exists($honor->asesor, 'notifications')) {
-                    $honor->asesor->notifications()->create([
-                        'type'    => 'honor_dibayar',
-                        'title'   => 'Honor Asesor Telah Ditransfer',
-                        'message' => 'Honor asesmen Anda sejumlah Rp ' . number_format($honor->total, 0, ',', '.') .
-                            ' telah ditransfer. Silakan konfirmasi penerimaan.',
-                        'data'    => json_encode(['honor_payment_id' => $honor->id]),
-                    ]);
-                }
+            if ($pertama && $honor->asesor && method_exists($honor->asesor, 'notifications')) {
+                $honor->asesor->notifications()->create([
+                    'type'    => 'honor_dibayar',
+                    'title'   => 'Honor Asesor Telah Ditransfer',
+                    'message' => 'Honor asesmen Anda sejumlah Rp ' . number_format($honor->total, 0, ',', '.') .
+                        ' telah ditransfer. Silakan konfirmasi penerimaan.',
+                    'data'    => json_encode(['honor_payment_id' => $honor->id]),
+                ]);
             }
 
             \DB::commit();
-
-            $msg = $honor->isDikonfirmasi()
-                ? 'Bukti transfer berhasil diperbarui.'
-                : ($honor->isMenunggu()
-                    ? 'Bukti transfer berhasil diupload.'
-                    : 'Bukti transfer berhasil diganti.');
-
-            return back()->with('success', $msg);
         } catch (\Exception $e) {
             \DB::rollBack();
-            \Log::error('[HonorAsesor][uploadBukti] ' . $e->getMessage());
-            return back()->with('error', 'Gagal mengupload bukti transfer: ' . $e->getMessage());
+            Storage::disk('private')->delete($path);
+            return back()->with('error', 'Bukti transfer TIDAK disimpan. ' . $this->alasanGagal($e));
         }
+
+        // File lama baru dihapus setelah semuanya tersimpan
+        if ($fileLama && $fileLama !== $path) {
+            Storage::disk('private')->delete($fileLama);
+        }
+
+        $msg = $pertama
+            ? 'Bukti transfer berhasil diupload.'
+            : ($honor->isDikonfirmasi() ? 'Bukti transfer berhasil diperbarui.' : 'Bukti transfer berhasil diganti.');
+
+        return back()->with('success', $msg);
     }
 
 

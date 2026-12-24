@@ -62,7 +62,8 @@ class JournalService
             // Validasi: total debit harus = total kredit
             $totalDebit  = collect($lines)->sum('debit');
             $totalKredit = collect($lines)->sum('kredit');
-            if ($totalDebit !== $totalKredit) {
+            // Dibandingkan per sen: campuran int, float, dan string desimal tidak boleh dianggap beda
+            if (round((float) $totalDebit, 2) !== round((float) $totalKredit, 2)) {
                 throw new \RuntimeException("Jurnal tidak balance: debit={$totalDebit}, kredit={$totalKredit}");
             }
 
@@ -224,10 +225,10 @@ class JournalService
      * Dr. 1-003 Piutang Asesi (digunakan juga untuk piutang TUK)
      *     Cr. 4-001 Pendapatan Sertifikasi
      */
-    public function jurnalPiutangInvoice(\App\Models\Invoice $invoice): JournalEntry
+    public function jurnalPiutangInvoice(\App\Models\Invoice $invoice, ?string $tanggal = null): JournalEntry
     {
         return $this->createJournal(
-            tanggal: now()->toDateString(),
+            tanggal: $tanggal ?? now()->toDateString(),
             keterangan: "Piutang kolektif — {$invoice->recipient_name} ({$invoice->invoice_number})",
             lines: [
                 [
@@ -253,12 +254,12 @@ class JournalService
      * Dr. 1-002 Bank
      *     Cr. 1-003 Piutang Asesi
      */
-    public function jurnalPiutangInvoiceLunas(\App\Models\CollectivePayment $payment): JournalEntry
+    public function jurnalPiutangInvoiceLunas(\App\Models\CollectivePayment $payment, ?string $tanggal = null): JournalEntry
     {
         $invoice = $payment->invoice;
 
         return $this->createJournal(
-            tanggal: now()->toDateString(),
+            tanggal: $tanggal ?? now()->toDateString(),
             keterangan: "Pelunasan angsuran ke-{$payment->installment_number} — {$invoice->invoice_number}",
             lines: [
                 [
@@ -308,6 +309,26 @@ class JournalService
             refType: Payment::class,
             refId: $payment->id,
         );
+    }
+
+    /**
+     * Pembayaran asesi terverifikasi: jurnal piutang (kalau belum ada, mis. asesi tidak
+     * upload bukti lewat sistem) lalu jurnal pelunasan. Aman dipanggil ulang.
+     * Akun simulasi (dummy) tidak dijurnal.
+     */
+    public function jurnalPembayaranTerverifikasi(Payment $payment): void
+    {
+        $payment->loadMissing('asesmen.skema', 'asesmen.user');
+        if ($payment->asesmen?->isDummy()) {
+            return;
+        }
+
+        if (!JournalEntry::existsFor(Payment::class . '_piutang', $payment->id)) {
+            $this->jurnalPiutangAsesi($payment);
+        }
+        if (!JournalEntry::existsFor(Payment::class, $payment->id)) {
+            $this->jurnalPiutangLunas($payment, $payment->verified_at?->toDateString());
+        }
     }
 
 

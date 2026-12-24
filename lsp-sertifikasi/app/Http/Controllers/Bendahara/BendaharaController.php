@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Bendahara;
 
+use App\Http\Controllers\Concerns\PesanGagal;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\Asesmen;
@@ -18,6 +19,8 @@ use App\Services\JournalService;
 
 class BendaharaController extends Controller
 {
+    use PesanGagal;
+
     /**
      * Dashboard bendahara — statistik ringkas.
      */
@@ -39,7 +42,10 @@ class BendaharaController extends Controller
             ->take(5)
             ->get();
 
-        return view('bendahara.dashboard', compact('stats', 'pending'));
+        // Peringatan: transaksi tanpa jurnal (laporan keuangan jadi tidak lengkap)
+        $jurnalHilang = app(\App\Services\CekJurnalService::class)->ringkasan();
+
+        return view('bendahara.dashboard', compact('stats', 'pending', 'jurnalHilang'));
     }
 
     /**
@@ -93,31 +99,26 @@ class BendaharaController extends Controller
             'notes' => 'nullable|string|max:500',
         ]);
 
-        $payment->update([
-            'status'      => 'verified',
-            'verified_by' => auth()->id(),
-            'verified_at' => now(),
-            'notes'       => $request->notes ?? 'Diverifikasi oleh bendahara.',
-        ]);
-
         try {
-            $paymentFresh = $payment->fresh(['asesmen.skema']);
-            // Buat jurnal piutang dulu kalau belum ada (misal asesi belum upload bukti)
-            if (!\App\Models\JournalEntry::existsFor(\App\Models\Payment::class . '_piutang', $payment->id)) {
-                app(JournalService::class)->jurnalPiutangAsesi($paymentFresh);
-            }
-            // Jurnal pelunasan
-            app(JournalService::class)->jurnalPiutangLunas($paymentFresh);
-        } catch (\Exception $e) {
-            \Log::warning('Gagal buat jurnal payment: ' . $e->getMessage());
-        }
+            DB::transaction(function () use ($payment, $request) {
+                $payment->update([
+                    'status'      => 'verified',
+                    'verified_by' => auth()->id(),
+                    'verified_at' => now(),
+                    'notes'       => $request->notes ?? 'Diverifikasi oleh bendahara.',
+                ]);
 
-        // Update status asesmen → pra_asesmen_started agar asesi bisa lanjut
-        // Catatan: Admin tetap perlu memulai asesmen secara formal,
-        // tapi kita tandai pembayaran sudah OK supaya flow tidak terblokir.
-        $asesmen = $payment->asesmen;
-        if ($asesmen->status === 'payment_pending') {
-            $asesmen->update(['status' => 'data_completed']);
+                // Jurnal piutang (kalau belum ada) + pelunasan. Gagal → verifikasi dibatalkan.
+                app(JournalService::class)->jurnalPembayaranTerverifikasi($payment->fresh());
+
+                // Tandai pembayaran sudah OK supaya flow asesi tidak terblokir.
+                $asesmen = $payment->asesmen;
+                if ($asesmen->status === 'payment_pending') {
+                    $asesmen->update(['status' => 'data_completed']);
+                }
+            });
+        } catch (\Exception $e) {
+            return back()->with('error', 'Pembayaran TIDAK diverifikasi. ' . $this->alasanGagal($e));
         }
 
         Log::info('[PAYMENT-VERIFY] Bendahara verifikasi pembayaran', [
@@ -550,15 +551,17 @@ class BendaharaController extends Controller
     public function kolektifInvoiceSend(Invoice $invoice)
     {
         abort_if($invoice->status !== 'draft', 403);
-        $invoice->update(['status' => 'sent']);
 
-        // Inject jurnal piutang kolektif
+        // Status & jurnal piutang kolektif disimpan bersama. Jurnal gagal → invoice tetap draft.
         try {
-            if (!\App\Models\JournalEntry::existsFor(\App\Models\Invoice::class . '_piutang', $invoice->id)) {
-                app(JournalService::class)->jurnalPiutangInvoice($invoice);
-            }
+            DB::transaction(function () use ($invoice) {
+                $invoice->update(['status' => 'sent']);
+                if (!\App\Models\JournalEntry::existsFor(Invoice::class . '_piutang', $invoice->id)) {
+                    app(JournalService::class)->jurnalPiutangInvoice($invoice);
+                }
+            });
         } catch (\Exception $e) {
-            \Log::warning('Gagal buat jurnal piutang invoice: ' . $e->getMessage());
+            return back()->with('error', 'Invoice TIDAK dikirim. ' . $this->alasanGagal($e));
         }
 
         return redirect()->route('bendahara.payments.kolektif.detail', $invoice)
@@ -670,19 +673,21 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
         abort_if(!$payment->proof_path, 422, 'Belum ada bukti bayar.');
 
         if ($request->action === 'verify') {
-            $payment->update(['status' => 'verified', 'verified_by' => Auth::id(), 'verified_at' => now()]);
-
-            // Inject jurnal pelunasan piutang
+            // Status angsuran & jurnal pelunasan disimpan bersama. Jurnal gagal → verifikasi dibatalkan.
             try {
-                if (!\App\Models\JournalEntry::existsFor(\App\Models\CollectivePayment::class, $payment->id)) {
-                    app(JournalService::class)->jurnalPiutangInvoiceLunas($payment->load('invoice'));
-                }
-            } catch (\Exception $e) {
-                \Log::warning('Gagal buat jurnal pelunasan angsuran: ' . $e->getMessage());
-            }
+                DB::transaction(function () use ($payment) {
+                    $payment->update(['status' => 'verified', 'verified_by' => Auth::id(), 'verified_at' => now()]);
 
-            if ($payment->invoice->isFullyPaid()) {
-                $payment->invoice->update(['status' => 'paid']);
+                    if (!\App\Models\JournalEntry::existsFor(CollectivePayment::class, $payment->id)) {
+                        app(JournalService::class)->jurnalPiutangInvoiceLunas($payment->load('invoice'));
+                    }
+
+                    if ($payment->invoice->isFullyPaid()) {
+                        $payment->invoice->update(['status' => 'paid']);
+                    }
+                });
+            } catch (\Exception $e) {
+                return back()->with('error', 'Angsuran TIDAK diverifikasi. ' . $this->alasanGagal($e));
             }
             $msg = 'Angsuran ke-' . $payment->installment_number . ' terverifikasi.';
         } else {

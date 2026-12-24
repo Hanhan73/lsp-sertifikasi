@@ -8,6 +8,22 @@
 
 @section('content')
 
+@if(!empty($jurnalHilang))
+<div class="alert alert-danger d-flex gap-3 align-items-start mb-4" role="alert">
+    <i class="bi bi-exclamation-octagon-fill fs-4"></i>
+    <div>
+        <div class="fw-semibold">Ada {{ array_sum($jurnalHilang) }} transaksi yang belum tercatat di jurnal keuangan</div>
+        <div class="small">
+            Laporan keuangan (Laba Rugi, Neraca, Arus Kas) belum memuat transaksi ini:
+            @foreach($jurnalHilang as $jenis => $jumlah)
+                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle me-1">{{ $jenis }}: {{ $jumlah }}</span>
+            @endforeach
+        </div>
+        <div class="small text-muted mt-1">Hubungi admin sistem untuk menjalankan sinkronisasi jurnal (<code>keuangan:sinkron-jurnal</code>).</div>
+    </div>
+</div>
+@endif
+
 <div class="row g-4 mb-4">
     <div class="col-md-3">
         <div class="card border-0 shadow-sm text-center py-3">

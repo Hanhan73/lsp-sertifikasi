@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\PesanGagal;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Services\JournalService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class PaymentController extends Controller
 {
+    use PesanGagal;
+
     public function index(Request $request)
     {
         $query = Payment::with(['asesmen.user', 'asesmen.tuk', 'asesmen.skema'])
@@ -103,15 +108,28 @@ class PaymentController extends Controller
                 ->with('warning', 'Pembayaran sudah terverifikasi otomatis oleh sistem.');
         }
 
-        $payment->update([
-            'status'      => $request->status,
-            'notes'       => trim(($payment->notes ?? '') . ' | Admin: ' . $request->notes),
-            'verified_by' => auth()->id(),
-            'verified_at' => $payment->verified_at ?? now(),
-        ]);
+        $berjurnal = \App\Models\JournalEntry::existsFor(Payment::class, $payment->id);
+        if ($request->status === 'rejected' && $payment->status === 'verified' && $berjurnal) {
+            return back()->with('error', 'Pembayaran ini sudah tercatat di jurnal keuangan dan tidak bisa ditolak dari sini. Hubungi bendahara.');
+        }
 
-        if ($request->status === 'verified') {
-            $payment->asesmen->update(['status' => 'paid']);
+        // Status & jurnal disimpan bersama. Jurnal gagal → verifikasi dibatalkan.
+        try {
+            DB::transaction(function () use ($payment, $request) {
+                $payment->update([
+                    'status'      => $request->status,
+                    'notes'       => trim(($payment->notes ?? '') . ' | Admin: ' . $request->notes),
+                    'verified_by' => auth()->id(),
+                    'verified_at' => $payment->verified_at ?? now(),
+                ]);
+
+                if ($request->status === 'verified') {
+                    app(JournalService::class)->jurnalPembayaranTerverifikasi($payment->fresh());
+                    $payment->asesmen->update(['status' => 'paid']);
+                }
+            });
+        } catch (\Exception $e) {
+            return back()->with('error', 'Pembayaran TIDAK diproses. ' . $this->alasanGagal($e));
         }
 
         $label = $request->status === 'verified' ? 'diverifikasi' : 'ditolak';

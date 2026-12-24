@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Bendahara;
 
+use App\Http\Controllers\Concerns\PesanGagal;
 use App\Http\Controllers\Controller;
 use App\Models\Asesor;
 use App\Models\ChartOfAccount;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Storage;
 
 class OtherReceivableController extends Controller
 {
+    use PesanGagal;
+
     public function index(Request $request)
     {
         $query = OtherReceivable::with(['coa', 'creator', 'asesor'])
@@ -151,8 +154,7 @@ class OtherReceivableController extends Controller
                 ->with('success', 'Hutang berhasil dicatat. Sekarang Anda bisa memilihnya saat upload bukti transfer.');
         } catch (\Exception $e) {
             DB::rollBack();
-            \Log::error('[OTHER-RECEIVABLE] ' . $e->getMessage());
-            return back()->withInput()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+            return back()->withInput()->with('error', 'Data TIDAK disimpan. ' . $this->alasanGagal($e));
         }
     }
 
@@ -184,7 +186,7 @@ class OtherReceivableController extends Controller
             return back()->with('success', 'Piutang ditandai lunas dan jurnal pelunasan dibuat.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Gagal: ' . $e->getMessage());
+            return back()->with('error', 'Piutang TIDAK ditandai lunas. ' . $this->alasanGagal($e));
         }
     }
 

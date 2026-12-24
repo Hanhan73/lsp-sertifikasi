@@ -80,15 +80,16 @@ public function uploadBukti(Request $request)
             ]
         );
 
-        // Buat jurnal piutang asesi (hanya sekali, jika belum ada)
+        // Jurnal piutang asesi (sekali, jika belum ada). Sengaja tidak memblokir upload asesi:
+        // kalau gagal, jurnal piutang dibuat ulang otomatis saat bendahara memverifikasi.
         try {
             $piutangKey = \App\Models\Payment::class . '_piutang';
-            if (! \App\Models\JournalEntry::existsFor($piutangKey, $payment->id)) {
+            if (! $asesmen->isDummy() && ! \App\Models\JournalEntry::existsFor($piutangKey, $payment->id)) {
                 app(\App\Services\JournalService::class)
                     ->jurnalPiutangAsesi($payment->fresh(['asesmen.skema']));
             }
         } catch (\Exception $e) {
-            \Log::warning('Gagal buat jurnal piutang asesi: ' . $e->getMessage());
+            report($e);
         }
 
         $asesmen->update(['status' => 'payment_pending']);

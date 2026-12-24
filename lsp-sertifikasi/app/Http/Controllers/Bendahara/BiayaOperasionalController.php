@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Bendahara;
 
+use App\Http\Controllers\Concerns\PesanGagal;
 use App\Http\Controllers\Controller;
 use App\Models\BiayaOperasional;
 use Illuminate\Http\Request;
@@ -12,6 +13,8 @@ use App\Services\JournalService;
 
 class BiayaOperasionalController extends Controller
 {
+    use PesanGagal;
+
     public function index(Request $request)
     {
         $query = BiayaOperasional::with(['creator', 'asesor'])->orderByDesc('tanggal')->orderByDesc('id');
@@ -87,7 +90,6 @@ class BiayaOperasionalController extends Controller
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($fileBaru);
-            report($e);
 
             return back()->withInput()->with('error',
                 'Biaya operasional TIDAK disimpan karena jurnal gagal dibuat. ' . $this->alasanGagal($e));
@@ -145,7 +147,6 @@ class BiayaOperasionalController extends Controller
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($fileBaru);
-            report($e);
 
             return back()->withInput()->with('error',
                 'Perubahan TIDAK disimpan karena jurnal gagal diperbarui. ' . $this->alasanGagal($e));
@@ -199,20 +200,6 @@ class BiayaOperasionalController extends Controller
             'jumlah'        => $b->jumlah,
             'total'         => $b->total,
         ];
-    }
-
-    /**
-     * Alasan gagal untuk ditampilkan ke user. Pesan dari jurnal (akun tidak ada, tidak balance)
-     * aman & berguna; error lain (mis. SQL) tidak ditampilkan — detailnya ada di log (report()).
-     */
-    private function alasanGagal(\Throwable $e): string
-    {
-        if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpException || $e instanceof \RuntimeException
-            && !$e instanceof \Illuminate\Database\QueryException) {
-            return $e->getMessage();
-        }
-
-        return 'Terjadi kesalahan sistem; detail tercatat di log server. Silakan hubungi admin.';
     }
 
     /**

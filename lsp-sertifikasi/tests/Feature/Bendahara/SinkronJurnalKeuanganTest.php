@@ -2,18 +2,23 @@
 
 namespace Tests\Feature\Bendahara;
 
+use App\Models\BiayaOperasional;
+use App\Models\ChartOfAccount;
+use App\Models\CollectivePayment;
 use App\Models\HonorPayment;
+use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
+use App\Models\OtherReceivable;
 use App\Models\Payment;
+use App\Models\PendapatanLuar;
 use Database\Seeders\ChartOfAccountSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\MakesPraAsesmenFixtures;
 use Tests\TestCase;
 
 /**
- * keuangan:sinkron-jurnal — membuat jurnal honor & pembayaran asesi yang hilang
- * dengan tanggal transaksi asli.
+ * keuangan:sinkron-jurnal — membuat jurnal yang hilang (semua jenis transaksi) dengan tanggal asli.
  */
 class SinkronJurnalKeuanganTest extends TestCase
 {
@@ -60,10 +65,15 @@ class SinkronJurnalKeuanganTest extends TestCase
             'status' => 'verified', 'verified_by' => $bendahara->id, 'verified_at' => '2026-03-06 09:00:00',
         ]);
 
+        $this->hapusSemuaJurnal();
+
+        return [$honor, $bayar, $bendahara, $asesmens];
+    }
+
+    private function hapusSemuaJurnal(): void
+    {
         JournalEntryLine::query()->delete();
         JournalEntry::query()->delete();
-
-        return [$honor, $bayar];
     }
 
     private function tanggalJurnal(string $refType, int $id): ?string
@@ -112,5 +122,76 @@ class SinkronJurnalKeuanganTest extends TestCase
 
         $this->assertSame(0, JournalEntry::where('ref_type', 'like', Payment::class . '%')->count());
         $this->assertSame(2, JournalEntry::count());
+    }
+
+    public function test_jenis_lain_kolektif_piutang_pendapatan_biaya_ops(): void
+    {
+        [, , $bendahara, $asesmens] = $this->siapkan();
+        $tuk = $asesmens[0]->tuk;
+
+        $invoice = Invoice::create([
+            'invoice_number' => 'INV/001', 'sequence_number' => 1, 'invoice_year' => 2026,
+            'batch_ids' => [$asesmens[0]->collective_batch_id], 'tuk_id' => $tuk->id,
+            'issued_by' => $bendahara->id, 'issued_at' => '2026-01-20 10:00:00',
+            'recipient_name' => $tuk->name, 'items' => [], 'total_amount' => 3000000, 'status' => 'sent',
+        ]);
+        $angsuran = CollectivePayment::create([
+            'invoice_id' => $invoice->id, 'batch_id' => $asesmens[0]->collective_batch_id, 'tuk_id' => $tuk->id,
+            'installment_number' => 1, 'amount' => 1000000, 'status' => 'verified',
+            'verified_by' => $bendahara->id, 'verified_at' => '2026-01-25 10:00:00',
+        ]);
+        $draft = Invoice::create([ // draft belum jadi piutang → tidak ikut
+            'invoice_number' => 'INV/002', 'sequence_number' => 2, 'invoice_year' => 2026,
+            'batch_ids' => [], 'tuk_id' => $tuk->id, 'issued_by' => $bendahara->id, 'issued_at' => now(),
+            'recipient_name' => $tuk->name, 'items' => [], 'total_amount' => 999, 'status' => 'draft',
+        ]);
+
+        $piutang = OtherReceivable::create([
+            'coa_id' => ChartOfAccount::where('kode', '1-004')->value('id'), 'jenis' => 'pinjaman',
+            'nama_pihak' => 'Pak Budi', 'uraian' => 'Pinjaman', 'jumlah' => 200000,
+            'tanggal' => '2026-01-05', 'status' => 'lunas', 'tanggal_lunas' => '2026-02-01',
+            'jumlah_lunas' => 200000, 'created_by' => $bendahara->id,
+        ]);
+        $pendapatan = PendapatanLuar::create([
+            'tanggal' => '2026-04-02', 'uraian' => 'Sewa ruang', 'jumlah' => 400000,
+            'coa_id' => ChartOfAccount::where('kode', '4-001')->value('id'),
+            'bukti_path' => 'x.pdf', 'bukti_name' => 'x.pdf', 'created_by' => $bendahara->id,
+        ]);
+        $biaya = BiayaOperasional::create([
+            'nomor' => 'BO-001', 'tanggal' => '2026-04-10', 'uraian' => 'ATK', 'nama_penerima' => 'Toko',
+            'tarif' => 50000, 'jumlah' => 2, 'total' => 100000, 'created_by' => $bendahara->id,
+        ]);
+
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki --jenis=kolektif')
+            ->expectsConfirmation('Buat 2 jurnal yang hilang?', 'yes')->assertSuccessful();
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki --jenis=piutang')
+            ->expectsConfirmation('Buat 2 jurnal yang hilang?', 'yes')->assertSuccessful();
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki --jenis=pendapatan')
+            ->expectsConfirmation('Buat 1 jurnal yang hilang?', 'yes')->assertSuccessful();
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki --jenis=biaya-ops')
+            ->expectsConfirmation('Buat 1 jurnal yang hilang?', 'yes')->assertSuccessful();
+
+        $this->assertSame('2026-01-20', $this->tanggalJurnal(Invoice::class . '_piutang', $invoice->id));
+        $this->assertSame('2026-01-25', $this->tanggalJurnal(CollectivePayment::class, $angsuran->id));
+        $this->assertNull($this->tanggalJurnal(Invoice::class . '_piutang', $draft->id));
+        $this->assertSame('2026-01-05', $this->tanggalJurnal(OtherReceivable::class, $piutang->id));
+        $this->assertSame('2026-02-01', $this->tanggalJurnal(OtherReceivable::class . '_lunas', $piutang->id));
+        $this->assertSame('2026-04-02', $this->tanggalJurnal(PendapatanLuar::class, $pendapatan->id));
+        $this->assertSame('2026-04-10', $this->tanggalJurnal(BiayaOperasional::class, $biaya->id));
+    }
+
+    public function test_dashboard_bendahara_memperingatkan_jurnal_hilang(): void
+    {
+        [, , $bendahara] = $this->siapkan();
+
+        $this->actingAs($bendahara)->get(route('bendahara.dashboard'))
+            ->assertOk()
+            ->assertSee('Ada 4 transaksi yang belum tercatat di jurnal keuangan')
+            ->assertSee('Honor dibuat: 1');
+
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki')->expectsConfirmation('Buat 4 jurnal yang hilang?', 'yes');
+
+        $this->actingAs($bendahara)->get(route('bendahara.dashboard'))
+            ->assertOk()->assertDontSee('belum tercatat di jurnal keuangan');
     }
 }

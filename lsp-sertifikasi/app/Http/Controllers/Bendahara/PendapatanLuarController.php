@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Bendahara;
 
+use App\Http\Controllers\Concerns\PesanGagal;
 use App\Http\Controllers\Controller;
 use App\Models\ChartOfAccount;
 use App\Models\PendapatanLuar;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Storage;
 
 class PendapatanLuarController extends Controller
 {
+    use PesanGagal;
+
     public function index(Request $request)
     {
         $query = PendapatanLuar::with(['coa', 'creator'])
@@ -130,8 +133,7 @@ class PendapatanLuarController extends Controller
                 ->with('success', 'Pendapatan berhasil dicatat dan jurnal telah dibuat.');
         } catch (\Exception $e) {
             DB::rollBack();
-            \Log::error('[PENDAPATAN-LUAR] ' . $e->getMessage());
-            return back()->withInput()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+            return back()->withInput()->with('error', 'Pendapatan TIDAK disimpan. ' . $this->alasanGagal($e));
         }
     }
 

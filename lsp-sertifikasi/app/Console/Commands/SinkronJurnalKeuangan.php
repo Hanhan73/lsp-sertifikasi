@@ -3,46 +3,50 @@
 namespace App\Console\Commands;
 
 use App\Models\ChartOfAccount;
-use App\Models\HonorPayment;
-use App\Models\JournalEntry;
-use App\Models\Payment;
 use App\Models\User;
-use App\Services\JournalService;
+use App\Services\CekJurnalService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Buat jurnal yang hilang untuk kwitansi honor & pembayaran asesi, memakai TANGGAL TRANSAKSI ASLI
+ * Buat jurnal yang hilang untuk SEMUA transaksi keuangan di sistem, memakai TANGGAL TRANSAKSI ASLI
  * (bukan tanggal hari ini), supaya laporan per bulan/tahun benar.
  *
- *   php artisan keuangan:sinkron-jurnal                      → hanya menampilkan (tidak mengubah apa pun)
- *   php artisan keuangan:sinkron-jurnal --perbaiki           → buat jurnal yang hilang
- *   php artisan keuangan:sinkron-jurnal --perbaiki --jenis=honor   (atau --jenis=pembayaran)
+ *   php artisan keuangan:sinkron-jurnal                        → hanya menampilkan (tidak mengubah apa pun)
+ *   php artisan keuangan:sinkron-jurnal --perbaiki             → buat jurnal yang hilang
+ *   php artisan keuangan:sinkron-jurnal --perbaiki --jenis=honor
+ *       (jenis: honor, pembayaran, kolektif, piutang, pendapatan, biaya-ops)
  *
  * Yang diperiksa (jurnal yang sudah ada TIDAK diubah):
- *   Honor dibuat   : semua kwitansi                → Dr 5-001 / Cr 2-001, tanggal kwitansi
- *   Honor dibayar  : status sudah_dibayar/dikonfirmasi → Dr 2-001 / Cr 1-002, tanggal dibayar
- *   Piutang asesi  : pembayaran verified           → Dr 1-003 / Cr 4-001, tanggal pembayaran dibuat
- *   Pelunasan asesi: pembayaran verified           → Dr 1-002 / Cr 1-003, tanggal diverifikasi
- * Biaya operasional punya perintah sendiri: keuangan:sinkron-biaya-ops.
+ *   Honor dibuat       Dr 5-001 / Cr 2-001        tanggal kwitansi
+ *   Honor dibayar      Dr 2-001 / Cr 1-002        tanggal dibayar
+ *   Piutang asesi      Dr 1-003 / Cr 4-001        tanggal pembayaran dibuat
+ *   Pelunasan asesi    Dr 1-002 / Cr 1-003        tanggal diverifikasi
+ *   Piutang invoice    Dr 1-003 / Cr 4-001        tanggal invoice
+ *   Angsuran invoice   Dr 1-002 / Cr 1-003        tanggal diverifikasi
+ *   Piutang lainnya    Dr akun piutang / Cr lawan tanggal piutang
+ *   Pelunasan piutang  Dr 1-002 / Cr akun piutang tanggal lunas
+ *   Pendapatan luar    Dr 1-002 / Cr akun pendapatan  tanggal
+ *   Biaya operasional  Dr 5-002 / Cr 1-002        tanggal
+ * Biaya operasional yang jurnalnya ADA tapi nominalnya beda: keuangan:sinkron-biaya-ops.
  */
 class SinkronJurnalKeuangan extends Command
 {
     protected $signature = 'keuangan:sinkron-jurnal
                             {--perbaiki : Buat jurnal yang hilang}
-                            {--jenis= : honor atau pembayaran (default: keduanya)}';
+                            {--jenis= : honor, pembayaran, kolektif, piutang, pendapatan, atau biaya-ops (default: semua)}';
 
-    protected $description = 'Cek & buat jurnal yang hilang untuk kwitansi honor dan pembayaran asesi (tanggal transaksi asli)';
+    protected $description = 'Cek & buat jurnal yang hilang untuk semua transaksi keuangan (tanggal transaksi asli)';
 
-    private const AKUN = ['1-002', '1-003', '2-001', '4-001', '5-001'];
+    private const AKUN = ['1-002', '1-003', '2-001', '4-001', '5-001', '5-002'];
 
-    public function handle(JournalService $jurnal): int
+    public function handle(CekJurnalService $cek): int
     {
         $jenis = $this->option('jenis');
-        if ($jenis && !in_array($jenis, ['honor', 'pembayaran'], true)) {
-            $this->error('--jenis harus honor atau pembayaran.');
+        if ($jenis && !array_key_exists($jenis, CekJurnalService::GRUP)) {
+            $this->error('--jenis harus salah satu dari: ' . implode(', ', array_keys(CekJurnalService::GRUP)) . '.');
             return self::FAILURE;
         }
 
@@ -53,13 +57,7 @@ class SinkronJurnalKeuangan extends Command
             return self::FAILURE;
         }
 
-        $tugas = collect();
-        if (!$jenis || $jenis === 'honor') {
-            $tugas = $tugas->merge($this->tugasHonor($jurnal));
-        }
-        if (!$jenis || $jenis === 'pembayaran') {
-            $tugas = $tugas->merge($this->tugasPembayaran($jurnal));
-        }
+        $tugas = $cek->daftar($jenis);
 
         if ($tugas->isEmpty()) {
             $this->info('Tidak ada jurnal yang hilang.');
@@ -69,7 +67,7 @@ class SinkronJurnalKeuangan extends Command
         $this->table(
             ['Jenis', 'ID', 'Nomor / Nama', 'Tanggal Jurnal', 'Nominal', 'Catatan'],
             $tugas->map(fn ($t) => [
-                $t['jenis'], $t['id'], $t['label'],
+                $t['jenis'], $t['id'], mb_strimwidth((string) $t['label'], 0, 45, '…'),
                 $t['tanggal'] ? Carbon::parse($t['tanggal'])->format('d/m/Y') : '-',
                 'Rp ' . number_format($t['nominal'], 0, ',', '.'),
                 $t['catatan'],
@@ -78,7 +76,7 @@ class SinkronJurnalKeuangan extends Command
 
         $bisa = $tugas->filter(fn ($t) => $t['jalankan'] !== null);
         $tugas->groupBy('jenis')->each(fn ($g, $nama) => $this->line(sprintf(
-            '%-16s %3d jurnal hilang, total Rp %s', $nama . ':', $g->count(),
+            '%-19s %3d jurnal hilang, total Rp %s', $nama . ':', $g->count(),
             number_format($g->sum('nominal'), 0, ',', '.')
         )));
         if ($bisa->count() < $tugas->count()) {
@@ -121,100 +119,5 @@ class SinkronJurnalKeuangan extends Command
         $this->info("Selesai. Berhasil: {$berhasil} | Gagal: {$gagal}");
 
         return $gagal > 0 ? self::FAILURE : self::SUCCESS;
-    }
-
-    private function ada(string $refType, int $id): bool
-    {
-        return JournalEntry::existsFor($refType, $id);
-    }
-
-    private function tanggal($nilai): ?string
-    {
-        return $nilai ? Carbon::parse($nilai)->toDateString() : null;
-    }
-
-    private function tugasHonor(JournalService $jurnal): array
-    {
-        $tugas = [];
-
-        // Urut per kwitansi: jurnal "dibuat" (utang) selalu lebih dulu daripada "dibayar" (pelunasan)
-        foreach (HonorPayment::with(['asesor', 'details'])->orderBy('id')->get() as $h) {
-            if (!$this->ada(HonorPayment::class . '_dibuat', $h->id)) {
-                $tgl = $this->tanggal($h->tanggal_kwitansi ?? $h->created_at);
-                $tugas[] = [
-                    'jenis'    => 'Honor dibuat',
-                    'id'       => $h->id,
-                    'label'    => $h->nomor_kwitansi,
-                    'tanggal'  => $tgl,
-                    'nominal'  => (float) $h->total,
-                    'catatan'  => '',
-                    'user_id'  => $h->dibuat_oleh,
-                    'jalankan' => fn () => $jurnal->jurnalHonorDibuat($h->fresh(['asesor']), $tgl),
-                ];
-            }
-
-            $sudahBayar = in_array($h->status, ['sudah_dibayar', 'dikonfirmasi'], true);
-            if ($sudahBayar && !$this->ada(HonorPayment::class, $h->id)) {
-                $tugas[] = [
-                    'jenis'    => 'Honor dibayar',
-                    'id'       => $h->id,
-                    'label'    => $h->nomor_kwitansi,
-                    'tanggal'  => $this->tanggal($h->dibayar_at),
-                    'nominal'  => (float) $h->total,
-                    'catatan'  => $h->dibayar_at ? '' : 'DILEWATI: tanggal dibayar kosong',
-                    'user_id'  => $h->dibayar_oleh ?? $h->dibuat_oleh,
-                    // jurnalHonorDibayar memakai dibayar_at
-                    'jalankan' => $h->dibayar_at ? fn () => $jurnal->jurnalHonorDibayar($h->fresh(['asesor'])) : null,
-                ];
-            }
-        }
-
-        return $tugas;
-    }
-
-    private function tugasPembayaran(JournalService $jurnal): array
-    {
-        $tugas = [];
-
-        // Akun simulasi (dummy) tidak masuk keuangan
-        $payments = Payment::with(['asesmen.skema'])
-            ->where('status', 'verified')
-            ->whereHas('asesmen', fn ($q) => $q->bukanDummy())
-            ->orderBy('id')->get();
-
-        foreach ($payments as $p) {
-            $nama = $p->asesmen->full_name ?? '-';
-
-            if (!$this->ada(Payment::class . '_piutang', $p->id)) {
-                // Piutang tidak boleh lebih lambat dari pelunasannya
-                $tgl = $this->tanggal(collect([$p->created_at, $p->verified_at])->filter()->min());
-                $tugas[] = [
-                    'jenis'    => 'Piutang asesi',
-                    'id'       => $p->id,
-                    'label'    => $nama,
-                    'tanggal'  => $tgl,
-                    'nominal'  => (float) $p->amount,
-                    'catatan'  => '',
-                    'user_id'  => $p->verified_by,
-                    'jalankan' => fn () => $jurnal->jurnalPiutangAsesi($p->fresh(['asesmen.skema']), $tgl),
-                ];
-            }
-
-            if (!$this->ada(Payment::class, $p->id)) {
-                $tgl = $this->tanggal($p->verified_at);
-                $tugas[] = [
-                    'jenis'    => 'Pelunasan asesi',
-                    'id'       => $p->id,
-                    'label'    => $nama,
-                    'tanggal'  => $tgl,
-                    'nominal'  => (float) $p->amount,
-                    'catatan'  => $tgl ? '' : 'DILEWATI: tanggal verifikasi kosong',
-                    'user_id'  => $p->verified_by,
-                    'jalankan' => $tgl ? fn () => $jurnal->jurnalPiutangLunas($p->fresh(['asesmen.skema']), $tgl) : null,
-                ];
-            }
-        }
-
-        return $tugas;
     }
 }

@@ -1270,6 +1270,9 @@ Route::middleware(['auth', 'role:bendahara'])->prefix('bendahara')->name('bendah
         Route::patch('/payment/{honor}/nomor',        [HonorAsesorController::class, 'updateNomor'])->name('payment.nomor.update');
         Route::patch('/payment/{honor}/uang-harian',  [HonorAsesorController::class, 'updateUangHarian'])->name('payment.uang-harian.update');
     });
+    // ── Daftar semua invoice & kwitansi ───────────────────────────────────
+    Route::get('/dokumen', [\App\Http\Controllers\Bendahara\DokumenKeuanganController::class, 'index'])->name('dokumen.index');
+
     // ── Rekap Pendapatan ──────────────────────────────────────────────────
     Route::get('/rekap-pendapatan', [RekapPendapatanController::class, 'index'])->name('rekap-pendapatan');
 

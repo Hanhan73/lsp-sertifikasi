@@ -23,6 +23,11 @@
     @endif
 </a>
 
+<a href="{{ route('bendahara.dokumen.index') }}"
+    class="nav-link {{ str_starts_with($route, 'bendahara.dokumen') ? 'active' : '' }}">
+    <i class="bi bi-files"></i> Invoice & Kwitansi
+</a>
+
 {{-- ── HONOR ──────────────────────────────────────────────────────── --}}
 <div class="sidebar-divider">
     <span>HONOR</span>

@@ -625,6 +625,7 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
         $collectivePayment = $request->has('payment_id')
             ? CollectivePayment::findOrFail($request->payment_id)
             : null;
+        abort_if($collectivePayment && (int) $collectivePayment->invoice_id !== (int) $invoice->id, 404);
 
         $pdf      = Pdf::loadView('pdf.kwitansi-kolektif', compact('invoice', 'collectivePayment', 'versi'))
             ->setPaper('A4');

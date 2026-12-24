@@ -64,7 +64,7 @@
         <div class="alert alert-danger mt-3 mb-0 py-2">{{ $errors->first() }}</div>
         @endif
         <small class="text-muted d-block mt-2">
-            Periode berdasarkan <strong>tanggal asesmen</strong>. Jika periode diisi, asesi yang belum dijadwalkan tidak ikut dihitung.
+            Hanya asesi yang <strong>datanya sudah lengkap</strong> (status Data Lengkap ke atas) yang dihitung; asesi berstatus Terdaftar tidak ikut. Periode berdasarkan <strong>tanggal asesmen</strong>. Jika periode diisi, asesi yang belum dijadwalkan tidak ikut dihitung.
         </small>
     </div>
 </div>

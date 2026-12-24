@@ -19,7 +19,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  * Laporan Rekap Asesi — statistik jumlah daftar & hasil asesmen.
  *
  * Definisi:
- *  - Daftar          : semua asesmen (tanpa filter status), dikecualikan data dummy.
+ *  - Daftar          : asesmen yang datanya sudah lengkap (status data_completed ke atas);
+ *                      status registered (Terdaftar) tidak dihitung. Data dummy dikecualikan.
  *  - Hasil           : asesmens.result, fallback berita_acara_asesi.rekomendasi.
  *  - TUK             : COALESCE(assigned_tuk_id, tuk_id, schedules.tuk_id).
  *  - Bulan           : schedules.assessment_date (null → "Belum Dijadwalkan").
@@ -214,6 +215,9 @@ class RekapAsesiController extends Controller
             ->whereRaw('COALESCE(ua.is_dummy, 0) = 0')
             ->whereRaw('COALESCE(ut.is_dummy, 0) = 0')
             ->whereRaw('COALESCE(ux.is_dummy, 0) = 0')
+            // ── Hanya asesi yang datanya sudah lengkap (status Terdaftar tidak dihitung) ──
+            ->whereNotNull('a.status')
+            ->where('a.status', '!=', 'registered')
             ->selectRaw("
                 a.id,
                 a.collective_batch_id,

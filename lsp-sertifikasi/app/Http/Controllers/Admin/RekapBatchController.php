@@ -27,7 +27,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  *    ke lebih dari satu kelompok (mis. dua bulan), jadi total bukan penjumlahan kolom.
  *  - Asal lembaga     : schedules.institution_name terbanyak → fallback isian asesi terbanyak.
  *
- * Memakai baseQuery() Rekap Asesi (exclude dummy, fallback hasil, penentuan TUK) agar konsisten.
+ * Memakai baseQuery() Rekap Asesi (hanya status data_completed ke atas, exclude dummy, fallback hasil,
+ * penentuan TUK) agar konsisten. Batch yang semua asesinya masih Terdaftar tidak muncul.
  */
 class RekapBatchController extends RekapAsesiController
 {

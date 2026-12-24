@@ -152,7 +152,7 @@ $pctTxt   = fn($n, $d) => number_format($rate($n, $d), 1, ',', '.') . '%';
 @endunless
 @endforeach
 
-<p class="foot">Dicetak {{ now()->translatedFormat('d F Y H:i') }} — data akun simulasi/dummy tidak disertakan.</p>
+<p class="foot">Dicetak {{ now()->translatedFormat('d F Y H:i') }} — hanya asesi berstatus Data Lengkap ke atas; asesi berstatus Terdaftar dan data akun simulasi/dummy tidak disertakan.</p>
 
 </body>
 </html>

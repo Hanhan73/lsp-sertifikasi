@@ -168,7 +168,7 @@ $pct      = fn($n, $d) => $d > 0 ? number_format($n / $d * 100, 1, ',', '.') . '
     Batch yang punya beberapa jadwal dapat muncul di lebih dari satu kelompok dengan jumlah asesi bagiannya saja.</p>
 @endforeach
 
-<p class="note" style="color:#888; font-style:normal;">Dicetak {{ now()->translatedFormat('d F Y H:i') }} — data akun simulasi/dummy tidak disertakan.</p>
+<p class="note" style="color:#888; font-style:normal;">Dicetak {{ now()->translatedFormat('d F Y H:i') }} — hanya asesi berstatus Data Lengkap ke atas; asesi berstatus Terdaftar dan data akun simulasi/dummy tidak disertakan.</p>
 
 </body>
 </html>

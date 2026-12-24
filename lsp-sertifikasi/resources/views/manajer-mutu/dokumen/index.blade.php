@@ -1,28 +1,53 @@
 @extends('layouts.app')
-@section('title', $info['label'] . ' — Manajer Mutu')
-@section('page-title', $info['label'])
+@section('title', $info['label'] . ' — Direktori SMM')
+@section('page-title', 'Direktori ' . $info['label'])
 
 @section('sidebar')
 @include('manajer-mutu.partials.sidebar')
 @endsection
 
+@use('App\Models\DokumenManajerMutu')
+
 @php
-    $ekstensiAccept = collect(\App\Models\DokumenManajerMutu::EKSTENSI)->map(fn($e) => '.' . $e)->implode(',');
-    $adaFilter      = $filter['q'] !== '' || $filter['kategori'] !== '' || $filter['dari'] || $filter['sampai'];
+    $ekstensiAccept = collect(DokumenManajerMutu::EKSTENSI)->map(fn($e) => '.' . $e)->implode(',');
+    $adaFilter      = $filter['q'] !== '' || $filter['kategori_id'] || $filter['dari'] || $filter['sampai'];
     $modalGagal     = session('modal_gagal');
     $editIdGagal    = session('modal_edit_id');
+    $punyaKategori  = $info['punya_kategori'];
+    $punyaStatus    = $info['punya_status'];
+    $masterKosong   = $punyaKategori && $kategoris->isEmpty();
+
+    // Parameter filter yang dibawa saat pindah tab.
+    $paramFilter = array_filter([
+        'q'           => $filter['q'] ?: null,
+        'kategori_id' => $filter['kategori_id'],
+        'dari'        => $filter['dari'],
+        'sampai'      => $filter['sampai'],
+    ]);
+    $labelTab = ['berlaku' => 'Berlaku', 'tidak_berlaku' => 'Tidak Berlaku', 'semua' => 'Semua'];
+
+    // Indeks kolom untuk DataTables (kolom Kategori/Status hanya muncul di jenis tertentu).
+    $kolomAksi = 5 + ($punyaKategori ? 1 : 0) + ($punyaStatus ? 1 : 0);
 @endphp
 
 @section('content')
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
     <div>
+        <div class="text-muted small mb-1">Direktori</div>
         <h4 class="fw-bold mb-1"><i class="bi {{ $info['icon'] }} text-{{ $info['warna'] }} me-2"></i>{{ $info['label'] }}</h4>
-        <p class="text-muted mb-0 small">Kelola dokumen {{ strtolower($info['label']) }} LSP.</p>
+        <p class="text-muted mb-0 small">{{ $info['keterangan'] }}</p>
     </div>
-    <button type="button" class="btn btn-primary" id="btnTambahDokumen">
-        <i class="bi bi-plus-lg me-1"></i>Tambah {{ $info['label'] }}
-    </button>
+    <div class="d-flex flex-wrap gap-2">
+        @if($punyaKategori)
+        <a href="{{ route('manajer-mutu.kategori.index') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-tags me-1"></i>Master Kategori
+        </a>
+        @endif
+        <button type="button" class="btn btn-primary" id="btnTambahDokumen">
+            <i class="bi bi-plus-lg me-1"></i>Tambah {{ $info['label'] }}
+        </button>
+    </div>
 </div>
 
 @if($errors->any())
@@ -32,25 +57,41 @@
 </div>
 @endif
 
+@if($masterKosong)
+<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2">
+    <i class="bi bi-info-circle"></i>
+    <span>Master kategori masih kosong. Tambahkan kategori terlebih dahulu sebelum mengunggah dokumen.</span>
+    <a href="{{ route('manajer-mutu.kategori.index') }}" class="btn btn-sm btn-warning ms-md-auto">
+        <i class="bi bi-tags me-1"></i>Buka Master Kategori
+    </a>
+</div>
+@endif
+
 {{-- ── Filter ── --}}
 @if($totalJenis > 0)
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body py-3">
         <form method="GET" action="{{ route('manajer-mutu.dokumen.index', $jenis) }}" class="row g-2 align-items-end">
-            <div class="col-12 col-md-4">
+            @if($tab)
+            <input type="hidden" name="status" value="{{ $tab }}">
+            @endif
+            <div class="col-12 {{ $punyaKategori ? 'col-md-4' : 'col-md-6' }}">
                 <label class="form-label small fw-semibold mb-1">Cari</label>
                 <input type="search" name="q" class="form-control form-control-sm"
-                    placeholder="Nama dokumen, nama file, kategori..." value="{{ $filter['q'] }}">
+                    placeholder="{{ $punyaKategori ? 'Nama dokumen, nama file, kategori...' : 'Nama dokumen atau nama file...' }}"
+                    value="{{ $filter['q'] }}">
             </div>
+            @if($punyaKategori)
             <div class="col-12 col-sm-6 col-md-3">
                 <label class="form-label small fw-semibold mb-1">Kategori</label>
-                <select name="kategori" class="form-select form-select-sm">
+                <select name="kategori_id" class="form-select form-select-sm">
                     <option value="">Semua kategori</option>
                     @foreach($kategoris as $kat)
-                    <option value="{{ $kat }}" @selected($filter['kategori'] === $kat)>{{ $kat }}</option>
+                    <option value="{{ $kat->id }}" @selected($filter['kategori_id'] === $kat->id)>{{ $kat->nama }}</option>
                     @endforeach
                 </select>
             </div>
+            @endif
             <div class="col-6 col-sm-3 col-md-2">
                 <label class="form-label small fw-semibold mb-1">Dari tanggal</label>
                 <input type="date" name="dari" class="form-control form-control-sm" value="{{ $filter['dari'] }}">
@@ -64,7 +105,8 @@
                     <i class="bi bi-funnel"></i><span class="d-md-none ms-1">Filter</span>
                 </button>
                 @if($adaFilter)
-                <a href="{{ route('manajer-mutu.dokumen.index', $jenis) }}" class="btn btn-sm btn-outline-secondary" title="Reset filter">
+                <a href="{{ route('manajer-mutu.dokumen.index', array_filter(['jenis' => $jenis, 'status' => $tab])) }}"
+                    class="btn btn-sm btn-outline-secondary" title="Reset filter">
                     <i class="bi bi-x-lg"></i>
                 </a>
                 @endif
@@ -74,8 +116,25 @@
 </div>
 @endif
 
+{{-- ── Tab status ── --}}
+@if($punyaStatus && $totalJenis > 0)
+<ul class="nav nav-tabs mb-0 flex-nowrap overflow-auto" style="white-space:nowrap;">
+    @foreach($labelTab as $kunci => $label)
+    <li class="nav-item">
+        <a class="nav-link {{ $tab === $kunci ? 'active fw-semibold' : '' }}"
+            href="{{ route('manajer-mutu.dokumen.index', ['jenis' => $jenis, 'status' => $kunci] + $paramFilter) }}">
+            {{ $label }}
+            <span class="badge rounded-pill {{ $kunci === 'berlaku' ? 'bg-success' : ($kunci === 'tidak_berlaku' ? 'bg-secondary' : 'bg-primary') }} ms-1">
+                {{ $jumlahTab[$kunci] }}
+            </span>
+        </a>
+    </li>
+    @endforeach
+</ul>
+@endif
+
 {{-- ── Tabel ── --}}
-<div class="card border-0 shadow-sm">
+<div class="card border-0 shadow-sm {{ $punyaStatus && $totalJenis > 0 ? 'rounded-top-0' : '' }}">
     <div class="card-header bg-white d-flex align-items-center py-3">
         <span class="fw-semibold"><i class="bi bi-list-ul me-2"></i>Daftar {{ $info['label'] }}</span>
         @if($totalJenis > 0)
@@ -87,7 +146,7 @@
         <div class="text-center py-5 text-muted">
             <i class="bi {{ $info['icon'] }} d-block mb-3" style="font-size:3rem;opacity:.5;"></i>
             <div class="fw-semibold text-dark mb-1">Belum ada dokumen {{ $info['label'] }}</div>
-            <div class="small mb-3">Unggah dokumen pertama untuk mulai mengelola {{ strtolower($info['label']) }}.</div>
+            <div class="small mb-3">Unggah dokumen pertama untuk mulai mengisi direktori {{ $info['label'] }}.</div>
             <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btnTambahDokumen').click()">
                 <i class="bi bi-plus-lg me-1"></i>Tambah {{ $info['label'] }}
             </button>
@@ -95,9 +154,14 @@
         @elseif($dokumens->isEmpty())
         <div class="text-center py-5 text-muted">
             <i class="bi bi-search d-block mb-3" style="font-size:2.5rem;opacity:.5;"></i>
+            @if(!$adaFilter && $tab && $tab !== 'semua')
+            <div class="fw-semibold text-dark mb-1">Tidak ada dokumen {{ $labelTab[$tab] }}</div>
+            <div class="small mb-3">Lihat tab lain untuk dokumen dengan status berbeda.</div>
+            @else
             <div class="fw-semibold text-dark mb-1">Tidak ada dokumen yang cocok</div>
             <div class="small mb-3">Ubah kata kunci atau filter, lalu coba lagi.</div>
-            <a href="{{ route('manajer-mutu.dokumen.index', $jenis) }}" class="btn btn-outline-secondary btn-sm">Reset Filter</a>
+            <a href="{{ route('manajer-mutu.dokumen.index', array_filter(['jenis' => $jenis, 'status' => $tab])) }}" class="btn btn-outline-secondary btn-sm">Reset Filter</a>
+            @endif
         </div>
         @else
         <div class="table-responsive">
@@ -109,7 +173,8 @@
                         <th>Dokumen</th>
                         <th class="text-center">Preview</th>
                         <th class="text-nowrap">Tanggal Dokumen</th>
-                        <th>Kategori</th>
+                        @if($punyaKategori)<th>Kategori</th>@endif
+                        @if($punyaStatus)<th>Status</th>@endif
                         <th class="text-center">Aksi</th>
                     </tr>
                 </thead>
@@ -137,14 +202,35 @@
                         <td class="text-nowrap" data-order="{{ $dok->tanggal_dokumen->format('Y-m-d') }}">
                             {{ $dok->tanggal_dokumen->translatedFormat('j F Y') }}
                         </td>
+                        @if($punyaKategori)
                         <td>
-                            <span class="badge bg-light text-dark border">{{ $dok->kategori }}</span>
+                            @if($dok->kategoriMaster)
+                            <span class="badge bg-light text-dark border">{{ $dok->kategoriMaster->nama }}</span>
+                            @else
+                            <span class="text-muted">-</span>
+                            @endif
                         </td>
+                        @endif
+                        @if($punyaStatus)
+                        <td class="text-nowrap" data-order="{{ $dok->status }}">
+                            @include('manajer-mutu.partials.status-badge', ['status' => $dok->status])
+                            @php $statusBaru = $dok->isBerlaku() ? DokumenManajerMutu::STATUS_TIDAK_BERLAKU : DokumenManajerMutu::STATUS_BERLAKU; @endphp
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline btn-status-dokumen"
+                                data-url="{{ route('manajer-mutu.dokumen.status', [$jenis, $dok]) }}"
+                                data-nama="{{ $dok->nama_dokumen }}"
+                                data-status="{{ $statusBaru }}"
+                                data-status-label="{{ DokumenManajerMutu::STATUS[$statusBaru] }}"
+                                title="Ubah menjadi {{ DokumenManajerMutu::STATUS[$statusBaru] }}">
+                                <i class="bi bi-arrow-repeat"></i>
+                            </button>
+                        </td>
+                        @endif
                         <td class="text-center text-nowrap">
                             <button type="button" class="btn btn-sm btn-outline-primary btn-edit-dokumen"
                                 data-url="{{ route('manajer-mutu.dokumen.update', [$jenis, $dok]) }}"
                                 data-nama="{{ $dok->nama_dokumen }}"
-                                data-kategori="{{ $dok->kategori }}"
+                                data-kategori-id="{{ $dok->kategori_id }}"
+                                data-status="{{ $dok->status }}"
                                 data-tanggal="{{ $dok->tanggal_dokumen->format('Y-m-d') }}"
                                 data-file="{{ $dok->file_name }} ({{ $dok->ukuran_label }})"
                                 title="Edit">
@@ -189,19 +275,47 @@
                         @error('nama_dokumen')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
+                    @if($punyaKategori)
                     <div class="mb-3">
                         <label for="inputKategori" class="form-label small fw-semibold">Kategori <span class="text-danger">*</span></label>
-                        <input type="text" name="kategori" id="inputKategori" maxlength="100" required list="daftarKategori"
-                            autocomplete="off"
-                            class="form-control @error('kategori') is-invalid @enderror"
-                            value="{{ old('kategori') }}" placeholder="Pilih atau ketik kategori baru">
-                        <datalist id="daftarKategori">
+                        @if($masterKosong)
+                        <div class="alert alert-warning small py-2 mb-0">
+                            Belum ada kategori. <a href="{{ route('manajer-mutu.kategori.index') }}" class="alert-link">Tambah kategori di Master Kategori</a>
+                            terlebih dahulu.
+                        </div>
+                        @else
+                        <select name="kategori_id" id="inputKategori" required
+                            class="form-select @error('kategori_id') is-invalid @enderror">
+                            <option value="">— Pilih kategori —</option>
                             @foreach($kategoris as $kat)
-                            <option value="{{ $kat }}"></option>
+                            <option value="{{ $kat->id }}" @selected((string) old('kategori_id') === (string) $kat->id)>{{ $kat->nama }}</option>
                             @endforeach
-                        </datalist>
-                        @error('kategori')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </select>
+                        @error('kategori_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="form-text">
+                            Kategori belum ada? <a href="{{ route('manajer-mutu.kategori.index') }}">Kelola Master Kategori</a>
+                        </div>
+                        @endif
                     </div>
+                    @endif
+
+                    @if($punyaStatus)
+                    <div class="mb-3">
+                        <div class="form-label small fw-semibold">Status <span class="text-danger">*</span></div>
+                        @php $statusLama = old('status', DokumenManajerMutu::STATUS_BERLAKU); @endphp
+                        <div class="d-flex flex-wrap gap-3">
+                            @foreach(DokumenManajerMutu::STATUS as $kunci => $label)
+                            <div class="form-check">
+                                <input class="form-check-input input-status @error('status') is-invalid @enderror" type="radio"
+                                    name="status" id="inputStatus_{{ $kunci }}" value="{{ $kunci }}" required
+                                    @checked($statusLama === $kunci)>
+                                <label class="form-check-label" for="inputStatus_{{ $kunci }}">{{ $label }}</label>
+                            </div>
+                            @endforeach
+                        </div>
+                        @error('status')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                    </div>
+                    @endif
 
                     <div class="mb-3">
                         <label for="inputTanggal" class="form-label small fw-semibold">Tanggal Dokumen <span class="text-danger">*</span></label>
@@ -228,7 +342,7 @@
 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary btn-sm" id="btnSimpanDokumen">
+                    <button type="submit" class="btn btn-primary btn-sm" id="btnSimpanDokumen" @disabled($masterKosong)>
                         <i class="bi bi-save me-1"></i>Simpan
                     </button>
                 </div>
@@ -237,10 +351,15 @@
     </div>
 </div>
 
-{{-- Form hapus bersama --}}
+{{-- Form bersama: hapus & ubah status --}}
 <form id="formHapusDokumen" method="POST" class="d-none">
     @csrf
     @method('DELETE')
+</form>
+<form id="formStatusDokumen" method="POST" class="d-none">
+    @csrf
+    @method('PATCH')
+    <input type="hidden" name="status" id="formStatusNilai">
 </form>
 
 @include('manajer-mutu.partials.preview-modal')
@@ -251,15 +370,18 @@
 <script>
 (function () {
     const cfg = {{ Js::from([
-        'label'       => $info['label'],
-        'storeUrl'    => route('manajer-mutu.dokumen.store', $jenis),
-        'maksByte'    => \App\Models\DokumenManajerMutu::MAKS_KB * 1024,
-        'modalGagal'  => $modalGagal,
-        'editUrl'     => $modalGagal === 'edit' && $editIdGagal
-                            ? route('manajer-mutu.dokumen.update', [$jenis, $editIdGagal]) : null,
-        'editFile'    => $modalGagal === 'edit' && $editIdGagal
-                            ? optional($dokumens->firstWhere('id', $editIdGagal))->file_name : null,
-        'hariIni'     => now()->format('Y-m-d'),
+        'label'          => $info['label'],
+        'storeUrl'       => route('manajer-mutu.dokumen.store', $jenis),
+        'maksByte'       => DokumenManajerMutu::MAKS_KB * 1024,
+        'modalGagal'     => $modalGagal,
+        'editUrl'        => $modalGagal === 'edit' && $editIdGagal
+                                ? route('manajer-mutu.dokumen.update', [$jenis, $editIdGagal]) : null,
+        'editFile'       => $modalGagal === 'edit' && $editIdGagal
+                                ? optional($dokumens->firstWhere('id', $editIdGagal))->file_name : null,
+        'hariIni'        => now()->format('Y-m-d'),
+        'statusDefault'  => DokumenManajerMutu::STATUS_BERLAKU,
+        'kolomTanggal'   => 4,
+        'kolomTakUrut'   => [0, 2, 3, $kolomAksi],
     ]) }};
 
     const modalEl   = document.getElementById('modalDokumen');
@@ -268,12 +390,17 @@
     const method    = document.getElementById('formDokumenMethod');
     const judul     = document.getElementById('modalDokumenJudul');
     const inputNama = document.getElementById('inputNama');
-    const inputKat  = document.getElementById('inputKategori');
+    const inputKat  = document.getElementById('inputKategori');      // null bila jenis tanpa kategori
+    const inputStatus = form.querySelectorAll('.input-status');      // kosong bila jenis tanpa status
     const inputTgl  = document.getElementById('inputTanggal');
     const inputFile = document.getElementById('inputFile');
     const infoLama  = document.getElementById('infoFileLama');
     const namaLama  = document.getElementById('namaFileLama');
     const tandaWajib = document.getElementById('tandaFileWajib');
+
+    function setStatus(nilai) {
+        inputStatus.forEach(r => { r.checked = (r.value === nilai); });
+    }
 
     function bersihkanError() {
         form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
@@ -289,7 +416,8 @@
         infoLama.classList.add('d-none');
         if (isiUlang) {
             inputNama.value = '';
-            inputKat.value  = '';
+            if (inputKat) inputKat.value = '';
+            setStatus(cfg.statusDefault);
             inputTgl.value  = cfg.hariIni;
         }
         inputFile.value = '';
@@ -309,7 +437,8 @@
         }
         if (isiUlang) {
             inputNama.value = data.nama;
-            inputKat.value  = data.kategori;
+            if (inputKat) inputKat.value = data.kategoriId || '';
+            setStatus(data.status || cfg.statusDefault);
             inputTgl.value  = data.tanggal;
         }
         inputFile.value = '';
@@ -327,6 +456,26 @@
             bersihkanError();
             modeEdit(btnEdit.dataset.url, btnEdit.dataset);
             modal.show();
+            return;
+        }
+
+        const btnStatus = e.target.closest('.btn-status-dokumen');
+        if (btnStatus) {
+            Swal.fire({
+                icon: 'question',
+                title: 'Ubah status dokumen?',
+                text: 'Status "' + btnStatus.dataset.nama + '" akan diubah menjadi ' + btnStatus.dataset.statusLabel + '.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, ubah',
+                cancelButtonText: 'Batal',
+                reverseButtons: true,
+            }).then(function (r) {
+                if (!r.isConfirmed) return;
+                const f = document.getElementById('formStatusDokumen');
+                f.action = btnStatus.dataset.url;
+                document.getElementById('formStatusNilai').value = btnStatus.dataset.status;
+                f.submit();
+            });
             return;
         }
 
@@ -377,10 +526,10 @@
     // DataTables: urut default tanggal dokumen terbaru; pencarian pakai filter server di atas.
     if (document.getElementById('tabelDokumen')) {
         const dt = $('#tabelDokumen').DataTable({
-            order: [[4, 'desc']],
+            order: [[cfg.kolomTanggal, 'desc']],
             searching: false,
             pageLength: 25,
-            columnDefs: [{ orderable: false, targets: [0, 2, 3, 6] }],
+            columnDefs: [{ orderable: false, targets: cfg.kolomTakUrut }],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/id.json' },
         });
         dt.on('order.dt draw.dt', function () {

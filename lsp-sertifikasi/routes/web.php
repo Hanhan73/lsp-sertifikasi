@@ -72,6 +72,8 @@ use App\Http\Controllers\ManajerSertifikasi\HasilAsesmenController;
 use App\Http\Controllers\ManajerMutu\DashboardController as ManajerMutuDashboardController;
 use App\Http\Controllers\ManajerMutu\DokumenController as ManajerMutuDokumenController;
 use App\Http\Controllers\ManajerMutu\AuditMutuController as ManajerMutuAuditController;
+use App\Http\Controllers\ManajerMutu\KategoriController as ManajerMutuKategoriController;
+use App\Http\Controllers\ManajerMutu\SurveilansController as ManajerMutuSurveilansController;
 use App\Models\DokumenManajerMutu;
 
 // Bendahara
@@ -1185,7 +1187,23 @@ Route::middleware(['auth', 'role:manajer_mutu'])
         Route::get('/', [ManajerMutuDashboardController::class, 'index'])->name('dashboard');
         Route::get('/audit-mutu', [ManajerMutuAuditController::class, 'index'])->name('audit-mutu');
 
-        // Arsip, Pedoman, Dokumen Mutu: satu controller, dibedakan {jenis}.
+        // Master kategori (khusus Direktori Dokumen)
+        Route::prefix('kategori')->name('kategori.')->controller(ManajerMutuKategoriController::class)->group(function () {
+            Route::get('/',              'index')->name('index');
+            Route::post('/',             'store')->name('store');
+            Route::put('/{kategori}',    'update')->name('update')->whereNumber('kategori');
+            Route::delete('/{kategori}', 'destroy')->name('destroy')->whereNumber('kategori');
+        });
+
+        // Rekap Surveillance Asesi (hanya baca; verifikasi tetap di admin)
+        Route::prefix('surveilans')->name('surveilans.')->controller(ManajerMutuSurveilansController::class)->group(function () {
+            Route::get('/',                'index')->name('index');
+            Route::get('/export',          'export')->name('export');
+            Route::get('/{asesmen}',       'detail')->name('detail')->whereNumber('asesmen');
+            Route::get('/{asesmen}/pdf',   'pdf')->name('pdf')->whereNumber('asesmen');
+        });
+
+        // Direktori: Dokumen, MUK, TUK, Skema, Pedoman — satu controller, dibedakan {jenis}.
         Route::prefix('{jenis}')
             ->whereIn('jenis', array_keys(DokumenManajerMutu::JENIS))
             ->name('dokumen.')
@@ -1194,6 +1212,7 @@ Route::middleware(['auth', 'role:manajer_mutu'])
                 Route::post('/',                  [ManajerMutuDokumenController::class, 'store'])->name('store');
                 Route::put('/{dokumen}',          [ManajerMutuDokumenController::class, 'update'])->name('update')->whereNumber('dokumen');
                 Route::delete('/{dokumen}',       [ManajerMutuDokumenController::class, 'destroy'])->name('destroy')->whereNumber('dokumen');
+                Route::patch('/{dokumen}/status', [ManajerMutuDokumenController::class, 'updateStatus'])->name('status')->whereNumber('dokumen');
                 Route::get('/{dokumen}/preview',  [ManajerMutuDokumenController::class, 'preview'])->name('preview')->whereNumber('dokumen');
                 Route::get('/{dokumen}/download', [ManajerMutuDokumenController::class, 'download'])->name('download')->whereNumber('dokumen');
             });

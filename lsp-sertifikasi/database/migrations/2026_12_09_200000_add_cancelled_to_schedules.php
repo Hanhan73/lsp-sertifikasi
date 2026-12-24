@@ -13,7 +13,12 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement("ALTER TABLE schedules MODIFY approval_status ENUM('pending_approval','approved','rejected','cancelled') NOT NULL DEFAULT 'pending_approval'");
+        if (DB::getDriverName() === 'sqlite') {
+            // Hanya untuk test (SQLite in-memory): MODIFY tidak dikenal SQLite.
+            Schema::table('schedules', fn (Blueprint $table) => $table->enum('approval_status', ['pending_approval', 'approved', 'rejected', 'cancelled'])->default('pending_approval')->change());
+        } else {
+            DB::statement("ALTER TABLE schedules MODIFY approval_status ENUM('pending_approval','approved','rejected','cancelled') NOT NULL DEFAULT 'pending_approval'");
+        }
 
         Schema::table('schedules', function (Blueprint $table) {
             $table->timestamp('cancelled_at')->nullable()->after('rejected_at');
@@ -30,6 +35,11 @@ return new class extends Migration
         });
 
         DB::statement("UPDATE schedules SET approval_status = 'approved' WHERE approval_status = 'cancelled'");
-        DB::statement("ALTER TABLE schedules MODIFY approval_status ENUM('pending_approval','approved','rejected') NOT NULL DEFAULT 'pending_approval'");
+        if (DB::getDriverName() === 'sqlite') {
+            // Hanya untuk test (SQLite in-memory): MODIFY tidak dikenal SQLite.
+            Schema::table('schedules', fn (Blueprint $table) => $table->enum('approval_status', ['pending_approval', 'approved', 'rejected'])->default('pending_approval')->change());
+        } else {
+            DB::statement("ALTER TABLE schedules MODIFY approval_status ENUM('pending_approval','approved','rejected') NOT NULL DEFAULT 'pending_approval'");
+        }
     }
 };

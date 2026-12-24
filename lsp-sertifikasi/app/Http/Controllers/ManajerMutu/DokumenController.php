@@ -4,45 +4,74 @@ namespace App\Http\Controllers\ManajerMutu;
 
 use App\Http\Controllers\Controller;
 use App\Models\DokumenManajerMutu;
+use App\Models\KategoriDokumenMutu;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 /**
- * Satu controller untuk Arsip, Pedoman, dan Dokumen Mutu.
- * Jenis datang dari URL dan sudah dibatasi whereIn di routes/web.php.
+ * Satu controller untuk semua Direktori SMM (Dokumen, MUK, TUK, Skema, Pedoman).
+ * Jenis datang dari URL dan sudah dibatasi whereIn di routes/web.php. Perbedaan antar
+ * jenis (kategori / status) dibaca dari penanda di DokumenManajerMutu::JENIS.
  */
 class DokumenController extends Controller
 {
     private const DISK = 'private';
+
+    /** Tab status: berlaku (default), tidak_berlaku, semua. */
+    private const TAB_STATUS = ['berlaku', 'tidak_berlaku', 'semua'];
 
     public function index(Request $request, string $jenis)
     {
         $info = DokumenManajerMutu::jenisInfo($jenis);
 
         $filter = [
-            'q'        => trim((string) $request->query('q', '')),
-            'kategori' => trim((string) $request->query('kategori', '')),
-            'dari'     => $this->tanggalValid($request->query('dari')),
-            'sampai'   => $this->tanggalValid($request->query('sampai')),
+            'q'           => trim((string) $request->query('q', '')),
+            'kategori_id' => $info['punya_kategori'] ? (int) $request->query('kategori_id') ?: null : null,
+            'dari'        => $this->tanggalValid($request->query('dari')),
+            'sampai'      => $this->tanggalValid($request->query('sampai')),
         ];
+
+        $tab = null;
+        if ($info['punya_status']) {
+            $tab = in_array($request->query('status'), self::TAB_STATUS, true) ? $request->query('status') : 'berlaku';
+        }
 
         $totalJenis = DokumenManajerMutu::where('jenis', $jenis)->count();
 
-        $dokumens = DokumenManajerMutu::where('jenis', $jenis)
-            ->when($filter['q'] !== '', function ($q) use ($filter) {
+        // Query dasar dengan semua filter kecuali tab status (dipakai juga untuk jumlah per tab).
+        $dasar = DokumenManajerMutu::where('jenis', $jenis)
+            ->when($filter['q'] !== '', function ($q) use ($filter, $info) {
                 $term = '%' . $filter['q'] . '%';
-                $q->where(fn($w) => $w->where('nama_dokumen', 'like', $term)
-                    ->orWhere('file_name', 'like', $term)
-                    ->orWhere('kategori', 'like', $term));
+                $q->where(function ($w) use ($term, $info) {
+                    $w->where('nama_dokumen', 'like', $term)->orWhere('file_name', 'like', $term);
+                    if ($info['punya_kategori']) {
+                        $w->orWhereHas('kategoriMaster', fn($k) => $k->where('nama', 'like', $term));
+                    }
+                });
             })
-            ->when($filter['kategori'] !== '', fn($q) => $q->where('kategori', $filter['kategori']))
+            ->when($filter['kategori_id'], fn($q) => $q->where('kategori_id', $filter['kategori_id']))
             ->when($filter['dari'], fn($q) => $q->whereDate('tanggal_dokumen', '>=', $filter['dari']))
-            ->when($filter['sampai'], fn($q) => $q->whereDate('tanggal_dokumen', '<=', $filter['sampai']))
+            ->when($filter['sampai'], fn($q) => $q->whereDate('tanggal_dokumen', '<=', $filter['sampai']));
+
+        $jumlahTab = null;
+        if ($info['punya_status']) {
+            $perStatus = (clone $dasar)->selectRaw('status, COUNT(*) AS jumlah')->groupBy('status')->pluck('jumlah', 'status');
+            $jumlahTab = [
+                'berlaku'       => (int) ($perStatus[DokumenManajerMutu::STATUS_BERLAKU] ?? 0),
+                'tidak_berlaku' => (int) ($perStatus[DokumenManajerMutu::STATUS_TIDAK_BERLAKU] ?? 0),
+                'semua'         => (int) $perStatus->sum(),
+            ];
+        }
+
+        $dokumens = (clone $dasar)
+            ->with('kategoriMaster')
+            ->when($tab && $tab !== 'semua', fn($q) => $q->where('status', $tab))
             ->orderByDesc('tanggal_dokumen')
             ->orderByDesc('id')
             ->get();
@@ -52,8 +81,10 @@ class DokumenController extends Controller
             'info'       => $info,
             'dokumens'   => $dokumens,
             'totalJenis' => $totalJenis,
-            'kategoris'  => $this->daftarKategori($jenis),
+            'kategoris'  => $info['punya_kategori'] ? KategoriDokumenMutu::orderBy('nama')->get() : collect(),
             'filter'     => $filter,
+            'tab'        => $tab,
+            'jumlahTab'  => $jumlahTab,
         ]);
     }
 
@@ -83,7 +114,7 @@ class DokumenController extends Controller
             return $this->gagal('tambah', 'Dokumen gagal disimpan. Silakan coba lagi.');
         }
 
-        return redirect()->route('manajer-mutu.dokumen.index', $jenis)
+        return redirect()->route('manajer-mutu.dokumen.index', $this->paramKembali($jenis, $data['status'] ?? null))
             ->with('success', "Dokumen \"{$data['nama_dokumen']}\" berhasil ditambahkan.");
     }
 
@@ -124,8 +155,27 @@ class DokumenController extends Controller
             Storage::disk(self::DISK)->delete($fileLama);
         }
 
-        return redirect()->route('manajer-mutu.dokumen.index', $jenis)
+        return redirect()->route('manajer-mutu.dokumen.index', $this->paramKembali($jenis, $dokumen->status))
             ->with('success', "Dokumen \"{$dokumen->nama_dokumen}\" berhasil diperbarui.");
+    }
+
+    /** Ubah cepat Berlaku / Tidak Berlaku dari tabel. */
+    public function updateStatus(Request $request, string $jenis, DokumenManajerMutu $dokumen)
+    {
+        $this->pastikanJenis($dokumen, $jenis);
+        abort_unless(DokumenManajerMutu::jenisInfo($jenis)['punya_status'], 404);
+
+        $data = $request->validate([
+            'status' => ['required', Rule::in(array_keys(DokumenManajerMutu::STATUS))],
+        ], [
+            'status.required' => 'Status wajib dipilih.',
+            'status.in'       => 'Status tidak valid.',
+        ]);
+
+        $dokumen->update(['status' => $data['status']]);
+
+        return redirect()->back()
+            ->with('success', "Status \"{$dokumen->nama_dokumen}\" diubah menjadi {$dokumen->status_label}.");
     }
 
     public function destroy(string $jenis, DokumenManajerMutu $dokumen)
@@ -140,8 +190,7 @@ class DokumenController extends Controller
             Storage::disk(self::DISK)->delete($path);
         }
 
-        return redirect()->route('manajer-mutu.dokumen.index', $jenis)
-            ->with('success', "Dokumen \"{$nama}\" berhasil dihapus.");
+        return redirect()->back()->with('success', "Dokumen \"{$nama}\" berhasil dihapus.");
     }
 
     public function preview(string $jenis, DokumenManajerMutu $dokumen)
@@ -174,17 +223,14 @@ class DokumenController extends Controller
 
     private function validasi(Request $request, string $jenis, bool $fileWajib, ?int $editId = null): array
     {
-        // Rapikan spasi kategori & nama sebelum divalidasi.
-        $request->merge([
-            'nama_dokumen' => $this->rapikan($request->input('nama_dokumen')),
-            'kategori'     => $this->rapikan($request->input('kategori')),
-        ]);
+        $info = DokumenManajerMutu::jenisInfo($jenis);
+
+        $request->merge(['nama_dokumen' => $this->rapikan($request->input('nama_dokumen'))]);
 
         $ekstensi = implode(',', DokumenManajerMutu::EKSTENSI);
 
-        $validator = validator($request->all(), [
+        $rules = [
             'nama_dokumen'    => ['required', 'string', 'max:255'],
-            'kategori'        => ['required', 'string', 'max:100'],
             'tanggal_dokumen' => ['required', 'date_format:Y-m-d'],
             'file'            => [
                 $fileWajib ? 'required' : 'nullable',
@@ -203,11 +249,22 @@ class DokumenController extends Controller
                     }
                 },
             ],
-        ], [
+        ];
+        if ($info['punya_kategori']) {
+            $rules['kategori_id'] = ['required', 'integer', Rule::exists('kategori_dokumen_mutu', 'id')];
+        }
+        if ($info['punya_status']) {
+            $rules['status'] = ['required', Rule::in(array_keys(DokumenManajerMutu::STATUS))];
+        }
+
+        $validator = validator($request->all(), $rules, [
             'nama_dokumen.required'       => 'Nama dokumen wajib diisi.',
             'nama_dokumen.max'            => 'Nama dokumen maksimal 255 karakter.',
-            'kategori.required'           => 'Kategori wajib diisi.',
-            'kategori.max'                => 'Kategori maksimal 100 karakter.',
+            'kategori_id.required'        => 'Kategori wajib dipilih.',
+            'kategori_id.integer'         => 'Kategori tidak valid.',
+            'kategori_id.exists'          => 'Kategori tidak ditemukan. Muat ulang halaman lalu pilih lagi.',
+            'status.required'             => 'Status wajib dipilih.',
+            'status.in'                   => 'Status tidak valid.',
             'tanggal_dokumen.required'    => 'Tanggal dokumen wajib diisi.',
             'tanggal_dokumen.date_format' => 'Format tanggal dokumen tidak valid.',
             'file.required'               => 'File dokumen wajib diunggah.',
@@ -224,32 +281,19 @@ class DokumenController extends Controller
         }
 
         $data = $validator->validate();
-
-        $data['kategori'] = $this->kategoriKanonik($jenis, $data['kategori']);
         unset($data['file']);
+
+        // Jenis tanpa kategori / status: input dari luar diabaikan, selalu null.
+        $data['kategori_id'] = $info['punya_kategori'] ? (int) $data['kategori_id'] : null;
+        $data['status']      = $info['punya_status'] ? $data['status'] : null;
 
         return $data;
     }
 
-    /** Pakai ejaan kategori yang sudah ada kalau hanya beda huruf besar/kecil. */
-    private function kategoriKanonik(string $jenis, string $kategori): string
+    /** Kembali ke tab yang memuat dokumen tersebut. */
+    private function paramKembali(string $jenis, ?string $status): array
     {
-        $ada = DokumenManajerMutu::where('jenis', $jenis)
-            ->whereRaw('LOWER(kategori) = ?', [mb_strtolower($kategori)])
-            ->orderBy('id')
-            ->value('kategori');
-
-        return $ada ?? $kategori;
-    }
-
-    private function daftarKategori(string $jenis): array
-    {
-        return DokumenManajerMutu::where('jenis', $jenis)
-            ->orderBy('kategori')
-            ->pluck('kategori')
-            ->unique(fn($k) => mb_strtolower($k))
-            ->values()
-            ->all();
+        return $status ? ['jenis' => $jenis, 'status' => $status] : ['jenis' => $jenis];
     }
 
     private function rapikan(mixed $teks): ?string

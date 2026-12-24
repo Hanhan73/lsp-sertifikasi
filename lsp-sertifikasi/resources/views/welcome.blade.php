@@ -472,14 +472,14 @@
 
                 @elseif(Auth::user()->isManajerMutu())
                 <div class="hero-badge"><i class="bi bi-patch-check"></i> Manajer Mutu</div>
-                <h1>Kelola <span class="c-blue">Dokumen Mutu</span> & <span class="c-red">Pedoman</span> LSP</h1>
-                <p class="lead">Simpan dan kelola arsip, pedoman, serta dokumen mutu LSP di satu tempat yang rapi dan mudah dicari.</p>
+                <h1>Sistem <span class="c-blue">Manajemen Mutu</span> <span class="c-red">LSP</span></h1>
+                <p class="lead">Kelola direktori dokumen, MUK, TUK, skema, dan pedoman LSP, serta pantau hasil surveillance asesi dari satu tempat.</p>
                 <div class="d-flex flex-wrap gap-3">
                     <a href="{{ route('manajer-mutu.dashboard') }}" class="btn-hero-primary">
                         <i class="bi bi-speedometer2"></i> Buka Dashboard
                     </a>
-                    <a href="{{ route('manajer-mutu.dokumen.index', 'dokumen_mutu') }}" class="btn-hero-secondary">
-                        <i class="bi bi-file-earmark-check"></i> Dokumen Mutu
+                    <a href="{{ route('manajer-mutu.surveilans.index') }}" class="btn-hero-secondary">
+                        <i class="bi bi-clipboard-data"></i> Rekap Surveillance
                     </a>
                 </div>
 
@@ -708,10 +708,10 @@
         </div>
         <div class="row g-4">
             @foreach([
-                ['1','Kelola Arsip','Simpan arsip LSP lengkap dengan kategori dan tanggal dokumen','bi-archive',route('manajer-mutu.dokumen.index', 'arsip'),'Arsip'],
-                ['2','Kelola Pedoman','Unggah dan perbarui pedoman yang menjadi acuan kerja LSP','bi-book',route('manajer-mutu.dokumen.index', 'pedoman'),'Pedoman'],
-                ['3','Kelola Dokumen Mutu','Kelola prosedur, formulir, dan dokumen sistem mutu LSP','bi-file-earmark-check',route('manajer-mutu.dokumen.index', 'dokumen_mutu'),'Dokumen Mutu'],
-                ['4','Audit Mutu','Persiapan dan tindak lanjut audit mutu LSP','bi-clipboard2-check',route('manajer-mutu.audit-mutu'),'Audit Mutu'],
+                ['1','Direktori Dokumen','Simpan dokumen mutu LSP lengkap dengan kategori dan tanggal dokumen','bi-folder2-open',route('manajer-mutu.dokumen.index', 'dokumen'),'Dokumen'],
+                ['2','MUK, Skema & Pedoman','Kelola file MUK, skema, dan pedoman beserta status berlakunya','bi-book',route('manajer-mutu.dokumen.index', 'pedoman'),'Pedoman'],
+                ['3','Audit Mutu Internal','Persiapan dan tindak lanjut audit mutu internal LSP','bi-clipboard2-check',route('manajer-mutu.audit-mutu'),'Audit Mutu Internal'],
+                ['4','Rekap Surveillance','Pantau pengisian dan hasil surveilans asesi kompeten','bi-clipboard-data',route('manajer-mutu.surveilans.index'),'Rekap Surveillance'],
             ] as [$n, $title, $desc, $icon, $url, $label])
             <div class="col-lg-3 col-md-6">
                 <div class="step-card">

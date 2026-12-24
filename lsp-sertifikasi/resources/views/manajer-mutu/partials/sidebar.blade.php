@@ -3,23 +3,32 @@
     $jenisAktif = request()->route('jenis');
 @endphp
 
+<div class="sidebar-divider"><span>Sistem Manajemen Mutu</span></div>
+
 <a href="{{ route('manajer-mutu.dashboard') }}"
     class="nav-link {{ $route === 'manajer-mutu.dashboard' ? 'active' : '' }}">
     <i class="bi bi-speedometer2"></i> Dashboard
 </a>
 
-<div class="sidebar-divider"><span>Dokumen</span></div>
+<div class="sidebar-divider"><span>Direktori</span></div>
 
 @foreach(\App\Models\DokumenManajerMutu::JENIS as $key => $item)
 <a href="{{ route('manajer-mutu.dokumen.index', $key) }}"
-    class="nav-link {{ Str::startsWith($route, 'manajer-mutu.dokumen.') && $jenisAktif === $key ? 'active' : '' }}">
+    title="{{ $item['keterangan'] }}"
+    class="nav-link {{ (Str::startsWith($route, 'manajer-mutu.dokumen.') && $jenisAktif === $key)
+        || ($key === 'dokumen' && Str::startsWith($route, 'manajer-mutu.kategori.')) ? 'active' : '' }}">
     <i class="bi {{ $item['icon'] }}"></i> {{ $item['label'] }}
 </a>
 @endforeach
 
-<div class="sidebar-divider"><span>Audit</span></div>
+<div class="sidebar-divider"><span>Audit &amp; Surveilans</span></div>
 
 <a href="{{ route('manajer-mutu.audit-mutu') }}"
     class="nav-link {{ $route === 'manajer-mutu.audit-mutu' ? 'active' : '' }}">
-    <i class="bi bi-clipboard2-check"></i> Audit Mutu
+    <i class="bi bi-clipboard2-check"></i> Audit Mutu Internal
+</a>
+
+<a href="{{ route('manajer-mutu.surveilans.index') }}"
+    class="nav-link {{ Str::startsWith($route, 'manajer-mutu.surveilans.') ? 'active' : '' }}">
+    <i class="bi bi-clipboard-data"></i> Rekap Surveillance Asesi
 </a>

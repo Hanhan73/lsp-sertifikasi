@@ -10,20 +10,25 @@ return new class extends Migration
     public function up(): void
     {
         // 1) Tambah status baru ke enum
-        DB::statement("ALTER TABLE asesmens MODIFY COLUMN status ENUM(
-            'registered',
-            'data_completed',
-            'payment_pending',
-            'pra_asesmen_started',
-            'scheduled',
-            'pre_assessment_completed',
-            'asesmen_started',
-            'assessed',
-            'certified',
-            'certificate_distributed',
-            'verified',
-            'paid'
-        ) DEFAULT 'registered'");
+        if (DB::getDriverName() === 'sqlite') {
+            // Hanya untuk test (SQLite in-memory): MODIFY tidak dikenal SQLite.
+            Schema::table('asesmens', fn (Blueprint $table) => $table->enum('status', ['registered', 'data_completed', 'payment_pending', 'pra_asesmen_started', 'scheduled', 'pre_assessment_completed', 'asesmen_started', 'assessed', 'certified', 'certificate_distributed', 'verified', 'paid'])->nullable()->default('registered')->change());
+        } else {
+            DB::statement("ALTER TABLE asesmens MODIFY COLUMN status ENUM(
+                'registered',
+                'data_completed',
+                'payment_pending',
+                'pra_asesmen_started',
+                'scheduled',
+                'pre_assessment_completed',
+                'asesmen_started',
+                'assessed',
+                'certified',
+                'certificate_distributed',
+                'verified',
+                'paid'
+            ) DEFAULT 'registered'");
+        }
 
         // 2) Kolom baru untuk distribusi & upload sertifikat fisik
         Schema::table('asesmens', function (Blueprint $table) {
@@ -51,18 +56,28 @@ return new class extends Migration
             ]);
         });
 
-        DB::statement("ALTER TABLE asesmens MODIFY COLUMN status ENUM(
-            'registered',
-            'data_completed',
-            'payment_pending',
-            'pra_asesmen_started',
-            'scheduled',
-            'pre_assessment_completed',
-            'asesmen_started',
-            'assessed',
-            'certified',
-            'verified',
-            'paid'
-        ) DEFAULT 'registered'");
+        if (DB::getDriverName() === 'sqlite') {
+
+            // Hanya untuk test (SQLite in-memory): MODIFY tidak dikenal SQLite.
+
+            Schema::table('asesmens', fn (Blueprint $table) => $table->enum('status', ['registered', 'data_completed', 'payment_pending', 'pra_asesmen_started', 'scheduled', 'pre_assessment_completed', 'asesmen_started', 'assessed', 'certified', 'verified', 'paid'])->nullable()->default('registered')->change());
+
+        } else {
+
+            DB::statement("ALTER TABLE asesmens MODIFY COLUMN status ENUM(
+                'registered',
+                'data_completed',
+                'payment_pending',
+                'pra_asesmen_started',
+                'scheduled',
+                'pre_assessment_completed',
+                'asesmen_started',
+                'assessed',
+                'certified',
+                'verified',
+                'paid'
+            ) DEFAULT 'registered'");
+
+        }
     }
 };

@@ -6,18 +6,34 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Dokumen modul Manajer Mutu. Arsip, Pedoman, dan Dokumen Mutu memakai
+ * Direktori Sistem Manajemen Mutu. Dokumen, MUK, TUK, Skema, dan Pedoman memakai
  * tabel yang sama, dibedakan kolom `jenis`.
+ *
+ * Direktori TUK & Skema hanya kumpulan file: tidak terhubung ke tabel `tuks` / `skemas`,
+ * dan status di sini tidak memengaruhi `skemas.is_active`.
  */
 class DokumenManajerMutu extends Model
 {
     protected $table = 'dokumen_manajer_mutu';
 
-    /** Satu-satunya daftar jenis: dipakai route, controller, sidebar, dan dashboard. */
+    /**
+     * Satu-satunya daftar jenis: dipakai route, controller, validasi, view, sidebar, dan dashboard.
+     * punya_kategori → wajib pilih kategori dari master; punya_status → Berlaku / Tidak Berlaku.
+     */
     public const JENIS = [
-        'arsip'        => ['label' => 'Arsip',        'icon' => 'bi-archive',             'warna' => 'primary'],
-        'pedoman'      => ['label' => 'Pedoman',      'icon' => 'bi-book',                'warna' => 'success'],
-        'dokumen_mutu' => ['label' => 'Dokumen Mutu', 'icon' => 'bi-file-earmark-check',  'warna' => 'warning'],
+        'dokumen' => ['label' => 'Dokumen', 'keterangan' => 'Dokumen mutu LSP',          'icon' => 'bi-folder2-open',  'warna' => 'primary',   'punya_kategori' => true,  'punya_status' => false],
+        'muk'     => ['label' => 'MUK',     'keterangan' => 'Materi Uji Kompetensi',     'icon' => 'bi-journal-check', 'warna' => 'info',      'punya_kategori' => false, 'punya_status' => true],
+        'tuk'     => ['label' => 'TUK',     'keterangan' => 'Tempat Uji Kompetensi',     'icon' => 'bi-building',      'warna' => 'secondary', 'punya_kategori' => false, 'punya_status' => false],
+        'skema'   => ['label' => 'Skema',   'keterangan' => 'Skema Sertifikasi',         'icon' => 'bi-diagram-3',     'warna' => 'success',   'punya_kategori' => false, 'punya_status' => true],
+        'pedoman' => ['label' => 'Pedoman', 'keterangan' => 'Pedoman LSP',               'icon' => 'bi-book',          'warna' => 'warning',   'punya_kategori' => false, 'punya_status' => true],
+    ];
+
+    public const STATUS_BERLAKU       = 'berlaku';
+    public const STATUS_TIDAK_BERLAKU = 'tidak_berlaku';
+
+    public const STATUS = [
+        self::STATUS_BERLAKU       => 'Berlaku',
+        self::STATUS_TIDAK_BERLAKU => 'Tidak Berlaku',
     ];
 
     /** Ekstensi yang boleh diunggah. */
@@ -50,8 +66,9 @@ class DokumenManajerMutu extends Model
 
     protected $fillable = [
         'jenis',
+        'status',
         'nama_dokumen',
-        'kategori',
+        'kategori_id',
         'tanggal_dokumen',
         'file_path',
         'file_name',
@@ -73,6 +90,21 @@ class DokumenManajerMutu extends Model
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function kategoriMaster(): BelongsTo
+    {
+        return $this->belongsTo(KategoriDokumenMutu::class, 'kategori_id');
+    }
+
+    public function getStatusLabelAttribute(): ?string
+    {
+        return self::STATUS[$this->status] ?? null;
+    }
+
+    public function isBerlaku(): bool
+    {
+        return $this->status === self::STATUS_BERLAKU;
     }
 
     public function getEkstensiAttribute(): string

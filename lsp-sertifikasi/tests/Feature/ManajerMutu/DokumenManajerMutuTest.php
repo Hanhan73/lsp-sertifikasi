@@ -41,7 +41,14 @@ class DokumenManajerMutuTest extends TestCase
             'tanggal_dokumen' => '2026-12-24',
             'file'            => $this->pdf(),
         ] + ($info['punya_kategori'] ? ['kategori_id' => $this->kategori->id] : [])
-          + ($info['punya_status'] ? ['status' => 'berlaku'] : []);
+          + ($info['punya_status'] ? ['status' => 'berlaku'] : [])
+          + ($info['punya_skema'] ? ['skema_id' => $this->skemaMuk()->id] : []);
+    }
+
+    /** Skema untuk MUK; dibuat hanya bila dibutuhkan (test lain memeriksa tabel skemas kosong). */
+    private function skemaMuk(string $nama = 'Skema MUK Default'): Skema
+    {
+        return Skema::firstOrCreate(['name' => $nama], ['code' => 'SK-' . substr(md5($nama), 0, 8), 'jenis_skema' => 'okupasi', 'fee' => 0, 'is_active' => true]);
     }
 
     private function tambah(string $jenis = 'dokumen', array $ubah = []): DokumenManajerMutu

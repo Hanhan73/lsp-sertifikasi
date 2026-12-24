@@ -7,7 +7,7 @@
 @endsection
 
 @php
-    $latar = ['primary' => '#eff6ff', 'success' => '#f0fdf4', 'warning' => '#fffbeb', 'info' => '#ecfeff', 'secondary' => '#f1f5f9'];
+    $latar = ['primary' => '#eff6ff', 'success' => '#f0fdf4', 'warning' => '#fffbeb', 'info' => '#ecfeff', 'secondary' => '#f1f5f9', 'danger' => '#fef2f2'];
 @endphp
 
 @section('content')
@@ -20,11 +20,12 @@
     </p>
 </div>
 
-{{-- ── Kartu jumlah per direktori ── --}}
-<h6 class="fw-semibold mb-2"><i class="bi bi-folder2 me-1 text-muted"></i>Direktori</h6>
+{{-- ── Kartu jumlah per grup (Direktori, Audit & Surveilans) ── --}}
+@foreach(\App\Models\DokumenManajerMutu::GRUP as $grup => $judulGrup)
+<h6 class="fw-semibold mb-2"><i class="bi {{ $grup === 'direktori' ? 'bi-folder2' : 'bi-clipboard2-check' }} me-1 text-muted"></i>{{ $judulGrup }}</h6>
 <div class="row g-3 mb-4">
-    @foreach($jenisList as $key => $item)
-    <div class="col-6 col-md-4 col-xl">
+    @foreach(array_filter($jenisList, fn ($j) => $j['grup'] === $grup) as $key => $item)
+    <div class="col-6 col-md-4 {{ $grup === 'direktori' ? 'col-xl' : 'col-xl-3' }}">
         <a href="{{ route('manajer-mutu.dokumen.index', $key) }}" class="text-decoration-none text-reset">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body d-flex align-items-center gap-3 p-3">
@@ -48,6 +49,7 @@
     </div>
     @endforeach
 </div>
+@endforeach
 
 {{-- ── Progres surveillance ── --}}
 <div class="card border-0 shadow-sm mb-4">

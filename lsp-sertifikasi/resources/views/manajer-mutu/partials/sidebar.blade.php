@@ -12,7 +12,7 @@
 
 <div class="sidebar-divider"><span>Direktori</span></div>
 
-@foreach(\App\Models\DokumenManajerMutu::JENIS as $key => $item)
+@foreach(\App\Models\DokumenManajerMutu::jenisGrup('direktori') as $key => $item)
 <a href="{{ route('manajer-mutu.dokumen.index', $key) }}"
     title="{{ $item['keterangan'] }}"
     class="nav-link {{ (Str::startsWith($route, 'manajer-mutu.dokumen.') && $jenisAktif === $key)
@@ -22,6 +22,14 @@
 @endforeach
 
 <div class="sidebar-divider"><span>Audit &amp; Surveilans</span></div>
+
+@foreach(\App\Models\DokumenManajerMutu::jenisGrup('audit') as $key => $item)
+<a href="{{ route('manajer-mutu.dokumen.index', $key) }}"
+    title="{{ $item['keterangan'] }}"
+    class="nav-link {{ Str::startsWith($route, 'manajer-mutu.dokumen.') && $jenisAktif === $key ? 'active' : '' }}">
+    <i class="bi {{ $item['icon'] }}"></i> {{ $item['label'] }}
+</a>
+@endforeach
 
 <a href="{{ route('manajer-mutu.audit-mutu') }}"
     class="nav-link {{ $route === 'manajer-mutu.audit-mutu' ? 'active' : '' }}">

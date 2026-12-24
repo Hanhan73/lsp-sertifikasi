@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', $info['label'] . ' — Direktori SMM')
-@section('page-title', 'Direktori ' . $info['label'])
+@section('title', $info['label'] . ' — ' . \App\Models\DokumenManajerMutu::GRUP[$info['grup']] . ' SMM')
+@section('page-title', ($info['grup'] === 'direktori' ? 'Direktori ' : '') . $info['label'])
 
 @section('sidebar')
 @include('manajer-mutu.partials.sidebar')
@@ -16,9 +16,13 @@
     $punyaKategori  = $info['punya_kategori'];
     $punyaStatus    = $info['punya_status'];
     $masterKosong   = $punyaKategori && $kategoris->isEmpty();
+    $punyaSkema     = $info['punya_skema'];
+    // Skema yang dipilih otomatis saat menambah dokumen dari tab skema tertentu.
+    $skemaDefault   = $punyaSkema && ctype_digit((string) $skemaTab) ? (int) $skemaTab : null;
 
     // Parameter filter yang dibawa saat pindah tab.
     $paramFilter = array_filter([
+        'skema'       => $punyaSkema && $skemaTab !== 'semua' ? $skemaTab : null,
         'q'           => $filter['q'] ?: null,
         'kategori_id' => $filter['kategori_id'],
         'dari'        => $filter['dari'],
@@ -27,14 +31,14 @@
     $labelTab = ['berlaku' => 'Berlaku', 'tidak_berlaku' => 'Tidak Berlaku', 'semua' => 'Semua'];
 
     // Indeks kolom untuk DataTables (kolom Kategori/Status hanya muncul di jenis tertentu).
-    $kolomAksi = 5 + ($punyaKategori ? 1 : 0) + ($punyaStatus ? 1 : 0);
+    $kolomAksi = 5 + ($punyaSkema ? 1 : 0) + ($punyaKategori ? 1 : 0) + ($punyaStatus ? 1 : 0);
 @endphp
 
 @section('content')
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
     <div>
-        <div class="text-muted small mb-1">Direktori</div>
+        <div class="text-muted small mb-1">{{ DokumenManajerMutu::GRUP[$info['grup']] }}</div>
         <h4 class="fw-bold mb-1"><i class="bi {{ $info['icon'] }} text-{{ $info['warna'] }} me-2"></i>{{ $info['label'] }}</h4>
         <p class="text-muted mb-0 small">{{ $info['keterangan'] }}</p>
     </div>
@@ -67,6 +71,29 @@
 </div>
 @endif
 
+{{-- ── Tab skema (MUK) ── --}}
+@if($punyaSkema)
+@php
+    $tabSkema = ['semua' => 'Semua Skema'];
+    foreach ($skemas as $sk) { $tabSkema[$sk->id] = $sk->name; }
+    if (($jumlahSkema['tanpa'] ?? 0) > 0 || $skemaTab === 'tanpa') { $tabSkema['tanpa'] = 'Belum ada skema'; }
+    $paramTanpaSkema = array_diff_key($paramFilter, ['skema' => 1]);
+@endphp
+<ul class="nav nav-pills mb-3 flex-nowrap overflow-auto pb-1 gap-1" style="white-space:nowrap;">
+    @foreach($tabSkema as $kunci => $label)
+    @php $aktif = (string) $skemaTab === (string) $kunci; @endphp
+    <li class="nav-item">
+        <a class="nav-link py-1 px-3 small {{ $aktif ? 'active' : 'bg-white border' }} {{ $kunci === 'tanpa' && !$aktif ? 'text-danger' : '' }}"
+            href="{{ route('manajer-mutu.dokumen.index', ['jenis' => $jenis] + ($kunci === 'semua' ? [] : ['skema' => $kunci]) + $paramTanpaSkema + ($tab ? ['status' => $tab] : [])) }}"
+            title="{{ $label }}">
+            {{ Str::limit($label, 40) }}
+            <span class="badge rounded-pill {{ $aktif ? 'bg-light text-dark' : 'bg-secondary' }} ms-1">{{ $jumlahSkema[$kunci] ?? 0 }}</span>
+        </a>
+    </li>
+    @endforeach
+</ul>
+@endif
+
 {{-- ── Filter ── --}}
 @if($totalJenis > 0)
 <div class="card border-0 shadow-sm mb-3">
@@ -74,6 +101,9 @@
         <form method="GET" action="{{ route('manajer-mutu.dokumen.index', $jenis) }}" class="row g-2 align-items-end">
             @if($tab)
             <input type="hidden" name="status" value="{{ $tab }}">
+            @endif
+            @if($punyaSkema && $skemaTab !== 'semua')
+            <input type="hidden" name="skema" value="{{ $skemaTab }}">
             @endif
             <div class="col-12 {{ $punyaKategori ? 'col-md-4' : 'col-md-6' }}">
                 <label class="form-label small fw-semibold mb-1">Cari</label>
@@ -105,7 +135,7 @@
                     <i class="bi bi-funnel"></i><span class="d-md-none ms-1">Filter</span>
                 </button>
                 @if($adaFilter)
-                <a href="{{ route('manajer-mutu.dokumen.index', array_filter(['jenis' => $jenis, 'status' => $tab])) }}"
+                <a href="{{ route('manajer-mutu.dokumen.index', array_filter(['jenis' => $jenis, 'skema' => $paramFilter['skema'] ?? null, 'status' => $tab])) }}"
                     class="btn btn-sm btn-outline-secondary" title="Reset filter">
                     <i class="bi bi-x-lg"></i>
                 </a>
@@ -160,7 +190,7 @@
             @else
             <div class="fw-semibold text-dark mb-1">Tidak ada dokumen yang cocok</div>
             <div class="small mb-3">Ubah kata kunci atau filter, lalu coba lagi.</div>
-            <a href="{{ route('manajer-mutu.dokumen.index', array_filter(['jenis' => $jenis, 'status' => $tab])) }}" class="btn btn-outline-secondary btn-sm">Reset Filter</a>
+            <a href="{{ route('manajer-mutu.dokumen.index', array_filter(['jenis' => $jenis, 'skema' => $paramFilter['skema'] ?? null, 'status' => $tab])) }}" class="btn btn-outline-secondary btn-sm">Reset Filter</a>
             @endif
         </div>
         @else
@@ -173,6 +203,7 @@
                         <th>Dokumen</th>
                         <th class="text-center">Preview</th>
                         <th class="text-nowrap">Tanggal Dokumen</th>
+                        @if($punyaSkema)<th>Skema</th>@endif
                         @if($punyaKategori)<th>Kategori</th>@endif
                         @if($punyaStatus)<th>Status</th>@endif
                         <th class="text-center">Aksi</th>
@@ -202,6 +233,15 @@
                         <td class="text-nowrap" data-order="{{ $dok->tanggal_dokumen->format('Y-m-d') }}">
                             {{ $dok->tanggal_dokumen->translatedFormat('j F Y') }}
                         </td>
+                        @if($punyaSkema)
+                        <td style="min-width:160px;">
+                            @if($dok->skema)
+                            <span class="small">{{ $dok->skema->name }}</span>
+                            @else
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Belum ada skema</span>
+                            @endif
+                        </td>
+                        @endif
                         @if($punyaKategori)
                         <td>
                             @if($dok->kategoriMaster)
@@ -230,6 +270,7 @@
                                 data-url="{{ route('manajer-mutu.dokumen.update', [$jenis, $dok]) }}"
                                 data-nama="{{ $dok->nama_dokumen }}"
                                 data-kategori-id="{{ $dok->kategori_id }}"
+                                data-skema-id="{{ $dok->skema_id }}"
                                 data-status="{{ $dok->status }}"
                                 data-tanggal="{{ $dok->tanggal_dokumen->format('Y-m-d') }}"
                                 data-file="{{ $dok->file_name }} ({{ $dok->ukuran_label }})"
@@ -274,6 +315,22 @@
                             value="{{ old('nama_dokumen') }}" placeholder="Contoh: Prosedur Pengendalian Dokumen">
                         @error('nama_dokumen')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
+
+                    @if($punyaSkema)
+                    <div class="mb-3">
+                        <label for="inputSkema" class="form-label small fw-semibold">Skema <span class="text-danger">*</span></label>
+                        <select name="skema_id" id="inputSkema" required
+                            class="form-select @error('skema_id') is-invalid @enderror">
+                            <option value="">— Pilih skema —</option>
+                            @foreach($skemas as $sk)
+                            <option value="{{ $sk->id }}" @selected((string) old('skema_id', $skemaDefault) === (string) $sk->id)>
+                                {{ $sk->name }}{{ $sk->is_active ? '' : ' (nonaktif)' }}
+                            </option>
+                            @endforeach
+                        </select>
+                        @error('skema_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    @endif
 
                     @if($punyaKategori)
                     <div class="mb-3">
@@ -380,6 +437,7 @@
                                 ? optional($dokumens->firstWhere('id', $editIdGagal))->file_name : null,
         'hariIni'        => now()->format('Y-m-d'),
         'statusDefault'  => DokumenManajerMutu::STATUS_BERLAKU,
+        'skemaDefault'   => $skemaDefault,
         'kolomTanggal'   => 4,
         'kolomTakUrut'   => [0, 2, 3, $kolomAksi],
     ]) }};
@@ -391,6 +449,7 @@
     const judul     = document.getElementById('modalDokumenJudul');
     const inputNama = document.getElementById('inputNama');
     const inputKat  = document.getElementById('inputKategori');      // null bila jenis tanpa kategori
+    const inputSkema = document.getElementById('inputSkema');        // null bila jenis tanpa skema
     const inputStatus = form.querySelectorAll('.input-status');      // kosong bila jenis tanpa status
     const inputTgl  = document.getElementById('inputTanggal');
     const inputFile = document.getElementById('inputFile');
@@ -417,6 +476,7 @@
         if (isiUlang) {
             inputNama.value = '';
             if (inputKat) inputKat.value = '';
+            if (inputSkema) inputSkema.value = cfg.skemaDefault || '';
             setStatus(cfg.statusDefault);
             inputTgl.value  = cfg.hariIni;
         }
@@ -438,6 +498,7 @@
         if (isiUlang) {
             inputNama.value = data.nama;
             if (inputKat) inputKat.value = data.kategoriId || '';
+            if (inputSkema) inputSkema.value = data.skemaId || '';
             setStatus(data.status || cfg.statusDefault);
             inputTgl.value  = data.tanggal;
         }

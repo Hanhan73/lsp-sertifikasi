@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ManajerMutu;
 use App\Http\Controllers\Controller;
 use App\Models\DokumenManajerMutu;
 use App\Models\KategoriDokumenMutu;
+use App\Models\Skema;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -42,9 +43,16 @@ class DokumenController extends Controller
             $tab = in_array($request->query('status'), self::TAB_STATUS, true) ? $request->query('status') : 'berlaku';
         }
 
+        // Tab skema (khusus MUK): 'semua', id skema, atau 'tanpa' (MUK lama yang belum diberi skema).
+        $skemaTab = null;
+        if ($info['punya_skema']) {
+            $minta    = (string) $request->query('skema', 'semua');
+            $skemaTab = $minta === 'tanpa' || (ctype_digit($minta) && Skema::whereKey((int) $minta)->exists()) ? $minta : 'semua';
+        }
+
         $totalJenis = DokumenManajerMutu::where('jenis', $jenis)->count();
 
-        // Query dasar dengan semua filter kecuali tab status (dipakai juga untuk jumlah per tab).
+        // Query dasar dengan semua filter kecuali tab skema & status (dipakai juga untuk jumlah per tab).
         $dasar = DokumenManajerMutu::where('jenis', $jenis)
             ->when($filter['q'] !== '', function ($q) use ($filter, $info) {
                 $term = '%' . $filter['q'] . '%';
@@ -59,6 +67,21 @@ class DokumenController extends Controller
             ->when($filter['dari'], fn($q) => $q->whereDate('tanggal_dokumen', '>=', $filter['dari']))
             ->when($filter['sampai'], fn($q) => $q->whereDate('tanggal_dokumen', '<=', $filter['sampai']));
 
+        $skemas = collect();
+        $jumlahSkema = [];
+        if ($info['punya_skema']) {
+            $skemas = Skema::orderBy('name')->get(['id', 'code', 'name', 'is_active']);
+            $jumlahSkema = (clone $dasar)->selectRaw('skema_id, COUNT(*) AS jumlah')->groupBy('skema_id')
+                ->pluck('jumlah', 'skema_id')->mapWithKeys(fn ($n, $id) => [$id === null || $id === '' ? 'tanpa' : (int) $id => (int) $n])->all();
+            $jumlahSkema['semua'] = array_sum($jumlahSkema);
+
+            if ($skemaTab === 'tanpa') {
+                $dasar->whereNull('skema_id');
+            } elseif ($skemaTab !== 'semua') {
+                $dasar->where('skema_id', (int) $skemaTab);
+            }
+        }
+
         $jumlahTab = null;
         if ($info['punya_status']) {
             $perStatus = (clone $dasar)->selectRaw('status, COUNT(*) AS jumlah')->groupBy('status')->pluck('jumlah', 'status');
@@ -70,7 +93,7 @@ class DokumenController extends Controller
         }
 
         $dokumens = (clone $dasar)
-            ->with('kategoriMaster')
+            ->with(['kategoriMaster', 'skema'])
             ->when($tab && $tab !== 'semua', fn($q) => $q->where('status', $tab))
             ->orderByDesc('tanggal_dokumen')
             ->orderByDesc('id')
@@ -85,6 +108,9 @@ class DokumenController extends Controller
             'filter'     => $filter,
             'tab'        => $tab,
             'jumlahTab'  => $jumlahTab,
+            'skemaTab'    => $skemaTab,
+            'skemas'      => $skemas,
+            'jumlahSkema' => $jumlahSkema,
         ]);
     }
 
@@ -114,7 +140,7 @@ class DokumenController extends Controller
             return $this->gagal('tambah', 'Dokumen gagal disimpan. Silakan coba lagi.');
         }
 
-        return redirect()->route('manajer-mutu.dokumen.index', $this->paramKembali($jenis, $data['status'] ?? null))
+        return redirect()->route('manajer-mutu.dokumen.index', $this->paramKembali($jenis, $data['status'] ?? null, $data['skema_id'] ?? null))
             ->with('success', "Dokumen \"{$data['nama_dokumen']}\" berhasil ditambahkan.");
     }
 
@@ -155,7 +181,7 @@ class DokumenController extends Controller
             Storage::disk(self::DISK)->delete($fileLama);
         }
 
-        return redirect()->route('manajer-mutu.dokumen.index', $this->paramKembali($jenis, $dokumen->status))
+        return redirect()->route('manajer-mutu.dokumen.index', $this->paramKembali($jenis, $dokumen->status, $dokumen->skema_id))
             ->with('success', "Dokumen \"{$dokumen->nama_dokumen}\" berhasil diperbarui.");
     }
 
@@ -256,6 +282,9 @@ class DokumenController extends Controller
         if ($info['punya_status']) {
             $rules['status'] = ['required', Rule::in(array_keys(DokumenManajerMutu::STATUS))];
         }
+        if ($info['punya_skema']) {
+            $rules['skema_id'] = ['required', 'integer', Rule::exists('skemas', 'id')];
+        }
 
         $validator = validator($request->all(), $rules, [
             'nama_dokumen.required'       => 'Nama dokumen wajib diisi.',
@@ -265,6 +294,9 @@ class DokumenController extends Controller
             'kategori_id.exists'          => 'Kategori tidak ditemukan. Muat ulang halaman lalu pilih lagi.',
             'status.required'             => 'Status wajib dipilih.',
             'status.in'                   => 'Status tidak valid.',
+            'skema_id.required'           => 'Skema wajib dipilih.',
+            'skema_id.integer'            => 'Skema tidak valid.',
+            'skema_id.exists'             => 'Skema tidak ditemukan. Muat ulang halaman lalu pilih lagi.',
             'tanggal_dokumen.required'    => 'Tanggal dokumen wajib diisi.',
             'tanggal_dokumen.date_format' => 'Format tanggal dokumen tidak valid.',
             'file.required'               => 'File dokumen wajib diunggah.',
@@ -286,14 +318,15 @@ class DokumenController extends Controller
         // Jenis tanpa kategori / status: input dari luar diabaikan, selalu null.
         $data['kategori_id'] = $info['punya_kategori'] ? (int) $data['kategori_id'] : null;
         $data['status']      = $info['punya_status'] ? $data['status'] : null;
+        $data['skema_id']    = $info['punya_skema'] ? (int) $data['skema_id'] : null;
 
         return $data;
     }
 
     /** Kembali ke tab yang memuat dokumen tersebut. */
-    private function paramKembali(string $jenis, ?string $status): array
+    private function paramKembali(string $jenis, ?string $status, ?int $skemaId = null): array
     {
-        return $status ? ['jenis' => $jenis, 'status' => $status] : ['jenis' => $jenis];
+        return array_filter(['jenis' => $jenis, 'skema' => $skemaId, 'status' => $status]);
     }
 
     private function rapikan(mixed $teks): ?string

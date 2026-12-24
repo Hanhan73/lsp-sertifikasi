@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * Direktori TUK & Skema hanya kumpulan file: tidak terhubung ke tabel `tuks` / `skemas`,
  * dan status di sini tidak memengaruhi `skemas.is_active`.
+ * MUK terhubung ke skema (kolom `skema_id`) supaya dokumen tiap skema bisa dilihat per tab.
  */
 class DokumenManajerMutu extends Model
 {
@@ -18,15 +19,29 @@ class DokumenManajerMutu extends Model
 
     /**
      * Satu-satunya daftar jenis: dipakai route, controller, validasi, view, sidebar, dan dashboard.
-     * punya_kategori → wajib pilih kategori dari master; punya_status → Berlaku / Tidak Berlaku.
+     * punya_kategori → wajib pilih kategori dari master; punya_status → Berlaku / Tidak Berlaku;
+     * punya_skema → wajib pilih skema & tampil per tab skema; grup → letak menu di sidebar (lihat GRUP).
      */
     public const JENIS = [
-        'dokumen' => ['label' => 'Dokumen', 'keterangan' => 'Dokumen mutu LSP',          'icon' => 'bi-folder2-open',  'warna' => 'primary',   'punya_kategori' => true,  'punya_status' => false],
-        'muk'     => ['label' => 'MUK',     'keterangan' => 'Materi Uji Kompetensi',     'icon' => 'bi-journal-check', 'warna' => 'info',      'punya_kategori' => false, 'punya_status' => true],
-        'tuk'     => ['label' => 'TUK',     'keterangan' => 'Tempat Uji Kompetensi',     'icon' => 'bi-building',      'warna' => 'secondary', 'punya_kategori' => false, 'punya_status' => false],
-        'skema'   => ['label' => 'Skema',   'keterangan' => 'Skema Sertifikasi',         'icon' => 'bi-diagram-3',     'warna' => 'success',   'punya_kategori' => false, 'punya_status' => true],
-        'pedoman' => ['label' => 'Pedoman', 'keterangan' => 'Pedoman LSP',               'icon' => 'bi-book',          'warna' => 'warning',   'punya_kategori' => false, 'punya_status' => true],
+        'dokumen'      => ['label' => 'Dokumen',      'keterangan' => 'Dokumen mutu LSP',                    'icon' => 'bi-folder2-open',  'warna' => 'primary',   'punya_kategori' => true,  'punya_status' => false, 'punya_skema' => false, 'grup' => 'direktori'],
+        'muk'          => ['label' => 'MUK',          'keterangan' => 'Materi Uji Kompetensi per skema',     'icon' => 'bi-journal-check', 'warna' => 'info',      'punya_kategori' => false, 'punya_status' => true,  'punya_skema' => true,  'grup' => 'direktori'],
+        'tuk'          => ['label' => 'TUK',          'keterangan' => 'Tempat Uji Kompetensi',               'icon' => 'bi-building',      'warna' => 'secondary', 'punya_kategori' => false, 'punya_status' => false, 'punya_skema' => false, 'grup' => 'direktori'],
+        'skema'        => ['label' => 'Skema',        'keterangan' => 'Skema Sertifikasi',                   'icon' => 'bi-diagram-3',     'warna' => 'success',   'punya_kategori' => false, 'punya_status' => true,  'punya_skema' => false, 'grup' => 'direktori'],
+        'pedoman'      => ['label' => 'Pedoman',      'keterangan' => 'Pedoman LSP',                         'icon' => 'bi-book',          'warna' => 'warning',   'punya_kategori' => false, 'punya_status' => true,  'punya_skema' => false, 'grup' => 'direktori'],
+        'dokumen-mutu' => ['label' => 'Dokumen Mutu', 'keterangan' => 'Dokumen mutu untuk audit & surveilans', 'icon' => 'bi-patch-check',   'warna' => 'danger',    'punya_kategori' => false, 'punya_status' => true,  'punya_skema' => false, 'grup' => 'audit'],
     ];
+
+    /** Kelompok menu di sidebar manajer mutu. */
+    public const GRUP = [
+        'direktori' => 'Direktori',
+        'audit'     => 'Audit & Surveilans',
+    ];
+
+    /** @return array<string, array> jenis milik satu grup */
+    public static function jenisGrup(string $grup): array
+    {
+        return array_filter(self::JENIS, fn ($j) => $j['grup'] === $grup);
+    }
 
     public const STATUS_BERLAKU       = 'berlaku';
     public const STATUS_TIDAK_BERLAKU = 'tidak_berlaku';
@@ -69,6 +84,7 @@ class DokumenManajerMutu extends Model
         'status',
         'nama_dokumen',
         'kategori_id',
+        'skema_id',
         'tanggal_dokumen',
         'file_path',
         'file_name',
@@ -90,6 +106,11 @@ class DokumenManajerMutu extends Model
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function skema(): BelongsTo
+    {
+        return $this->belongsTo(Skema::class);
     }
 
     public function kategoriMaster(): BelongsTo

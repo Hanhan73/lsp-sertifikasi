@@ -219,6 +219,25 @@ class SinkronJurnalKeuanganTest extends TestCase
             ->expectsOutput('Tidak ada jurnal yang tidak cocok.')->assertSuccessful();
     }
 
+    public function test_jurnal_lama_akun_dummy_dihapus(): void
+    {
+        [, , $bendahara, $asesmens] = $this->siapkan();
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki')->expectsConfirmation('Buat 4 jurnal yang hilang?', 'yes');
+
+        // Jurnal piutang akun dummy dari masa sebelum aturan dummy
+        $this->actingAs($bendahara);
+        $dummyPay = Payment::where('asesmen_id', $asesmens[1]->id)->firstOrFail();
+        app(\App\Services\JournalService::class)->jurnalPiutangAsesi($dummyPay->fresh(['asesmen.skema']));
+
+        $this->artisan('keuangan:sinkron-jurnal --perbaiki')
+            ->expectsConfirmation('Perbaiki 1 jurnal yang tidak cocok?', 'yes')
+            ->expectsOutputToContain('Berhasil: 1 | Gagal: 0')
+            ->assertSuccessful();
+
+        $this->assertFalse(JournalEntry::existsFor(Payment::class . '_piutang', $dummyPay->id));
+        $this->assertSame(4, JournalEntry::count());
+    }
+
     public function test_dashboard_bendahara_memperingatkan_jurnal_hilang(): void
     {
         [, , $bendahara] = $this->siapkan();

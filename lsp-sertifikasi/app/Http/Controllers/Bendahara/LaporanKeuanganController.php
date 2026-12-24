@@ -548,7 +548,7 @@ public function arusKas(Request $request)
             ->where('chart_of_account_id', $akun->id)
             ->whereHas('entry', fn($q) => $q->whereYear('tanggal', $tahun))
             ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_entry_id')
-            ->orderBy('journal_entries.id')
+            ->orderBy('journal_entries.tanggal')->orderBy('journal_entries.id') // urut tanggal: jurnal susulan tidak mengacaukan saldo berjalan
             ->select('journal_entry_lines.*')
             ->get();
 

@@ -104,8 +104,14 @@ class CekJurnalService
                 fn ($h) => $j->jurnalHonorDibayar($h->fresh(['asesor']))];
         }
         if (!$grup || $grup === 'pembayaran') {
+            // Akun simulasi tidak boleh masuk laporan keuangan (jurnal lama sebelum aturan ini)
+            $dummy = fn ($p) => $p->asesmen?->isDummy() ? 'akun simulasi (dummy)' : null;
+            $cek[] = ['Piutang asesi', Payment::class . '_piutang', fn ($id) => Payment::find($id),
+                $dummy, fn ($p) => (float) $p->amount,
+                fn ($p) => $j->jurnalPiutangAsesi($p->fresh(['asesmen.skema']),
+                    self::tgl(collect([$p->created_at, $p->verified_at])->filter()->min()))];
             $cek[] = ['Pelunasan asesi', Payment::class, fn ($id) => Payment::find($id),
-                fn ($p) => $p->status === 'verified' ? null : 'pembayaran tidak berstatus verified',
+                fn ($p) => $dummy($p) ?? ($p->status === 'verified' ? null : 'pembayaran tidak berstatus verified'),
                 fn ($p) => (float) $p->amount,
                 fn ($p) => $j->jurnalPiutangLunas($p->fresh(['asesmen.skema']), self::tgl($p->verified_at))];
         }
@@ -127,6 +133,9 @@ class CekJurnalService
                 }
 
                 $ulang = $masalah === 'nominal beda';
+                // Pembayaran asesi yang datanya terhapus (mis. akun asesi dihapus) bisa saja uangnya
+                // benar diterima → jangan hapus otomatis, harus diputuskan bendahara.
+                $manual = !$sumber && str_starts_with($refType, Payment::class);
                 $hasil->push([
                     'jenis'          => $label,
                     'jurnal_id'      => $e->id,
@@ -135,9 +144,9 @@ class CekJurnalService
                     'nominal_jurnal' => (float) $e->total_debit,
                     'nominal_sumber' => $nilai,
                     'masalah'        => $masalah,
-                    'tindakan'       => $ulang ? 'buat ulang' : 'hapus jurnal',
+                    'tindakan'       => $manual ? 'PERIKSA MANUAL' : ($ulang ? 'buat ulang' : 'hapus jurnal'),
                     'user_id'        => $e->created_by,
-                    'perbaiki'       => function () use ($j, $refType, $e, $ulang, $sumber, $buatUlang) {
+                    'perbaiki'       => $manual ? null : function () use ($j, $refType, $e, $ulang, $sumber, $buatUlang) {
                         $j->hapusJurnal($refType, $e->ref_id);
                         if ($ulang) {
                             $buatUlang($sumber);

@@ -22,6 +22,7 @@ class KoreksiDataController extends Controller
 {
     public const AKSI_ASESI  = ['skema', 'batch', 'jenis_mandiri', 'tuk', 'buka_dokumen', 'keluarkan'];
     public const AKSI_JADWAL = ['ubah_jadwal', 'batal_jadwal'];
+    public const AKSI_BATCH  = ['hapus_peserta_batch', 'tuk_batch'];
 
     public function __construct(private KoreksiDataService $svc) {}
 
@@ -30,8 +31,28 @@ class KoreksiDataController extends Controller
         $q = trim((string) $request->input('q'));
         $asesis = collect();
         $jadwals = collect();
+        $batches = collect();
 
         if (mb_strlen($q) >= 2) {
+            // Batch kolektif: cari dari ID batch, nama TUK, atau instansi peserta
+            $batches = Asesmen::query()
+                ->whereNotNull('collective_batch_id')
+                ->where('collective_batch_id', 'not like', 'DUMMY-BATCH-%')
+                ->whereIn('collective_batch_id', Asesmen::query()->select('collective_batch_id')
+                    ->whereNotNull('collective_batch_id')
+                    ->where(fn ($w) => $w->where('collective_batch_id', 'like', "%{$q}%")
+                        ->orWhere('institution', 'like', "%{$q}%")
+                        ->orWhereHas('tuk', fn ($t) => $t->where('name', 'like', "%{$q}%"))))
+                ->selectRaw("collective_batch_id, MIN(tuk_id) as tuk_id, MIN(skema_id) as skema_id, COUNT(*) as jumlah, "
+                    . "SUM(CASE WHEN status = 'registered' THEN 1 ELSE 0 END) as terdaftar, MAX(created_at) as terakhir")
+                ->groupBy('collective_batch_id')->orderByDesc('terakhir')->limit(20)->get();
+            $tukNama   = Tuk::whereIn('id', $batches->pluck('tuk_id'))->pluck('name', 'id');
+            $skemaNama = Skema::whereIn('id', $batches->pluck('skema_id'))->pluck('name', 'id');
+            $batches->each(function ($b) use ($tukNama, $skemaNama) {
+                $b->tuk_nama   = $tukNama[$b->tuk_id] ?? '-';
+                $b->skema_nama = $skemaNama[$b->skema_id] ?? '-';
+            });
+
             $asesis = Asesmen::with(['skema', 'tuk', 'user'])
                 ->where(fn ($w) => $w->where('full_name', 'like', "%{$q}%")
                     ->orWhere('email', 'like', "%{$q}%")
@@ -48,7 +69,7 @@ class KoreksiDataController extends Controller
                 ->latest('assessment_date')->limit(20)->get();
         }
 
-        return view('super-admin.koreksi.index', compact('q', 'asesis', 'jadwals'));
+        return view('super-admin.koreksi.index', compact('q', 'asesis', 'jadwals', 'batches'));
     }
 
     public function asesi(Asesmen $asesmen)
@@ -114,6 +135,19 @@ class KoreksiDataController extends Controller
         return view('super-admin.koreksi.jadwal', compact('schedule', 'cek'));
     }
 
+    /** Koreksi satu batch kolektif: hapus peserta Terdaftar, ganti TUK. */
+    public function batch(string $batchId)
+    {
+        $anggota = $this->svc->anggota($batchId);
+        abort_if($anggota->isEmpty(), 404, 'Batch tidak ditemukan.');
+
+        $tuks     = Tuk::where('is_active', true)->whereDoesntHave('user', fn ($u) => $u->where('is_dummy', true))
+            ->orderBy('name')->get(['id', 'name', 'code']);
+        $invoices = \App\Models\Invoice::whereJsonContains('batch_ids', $batchId)->get();
+
+        return view('super-admin.koreksi.batch', compact('batchId', 'anggota', 'tuks', 'invoices'));
+    }
+
     public function pratinjau(Request $request): JsonResponse
     {
         return response()->json($this->cek($request)->toArray());
@@ -124,10 +158,17 @@ class KoreksiDataController extends Controller
         $alasan = $this->alasan($request);
 
         $aksi = $request->input('aksi');
-        abort_unless(in_array($aksi, [...self::AKSI_ASESI, ...self::AKSI_JADWAL], true), 422, 'Aksi tidak dikenal.');
+        abort_unless(in_array($aksi, [...self::AKSI_ASESI, ...self::AKSI_JADWAL, ...self::AKSI_BATCH], true), 422, 'Aksi tidak dikenal.');
 
         try {
-            if (in_array($aksi, self::AKSI_JADWAL, true)) {
+            if (in_array($aksi, self::AKSI_BATCH, true)) {
+                $batchId = (string) $request->input('batch_id');
+                if ($aksi === 'hapus_peserta_batch') {
+                    $n = $this->svc->jalankanHapusPesertaBatch($batchId, $this->idsPeserta($request), $alasan);
+                    return response()->json(['success' => true, 'message' => "{$n} peserta dihapus dan tercatat di Audit Log."]);
+                }
+                $this->svc->jalankanTukBatch($batchId, (int) $request->input('tuk_id'), $alasan);
+            } elseif (in_array($aksi, self::AKSI_JADWAL, true)) {
                 $s = $this->schedule($request);
                 match ($aksi) {
                     'ubah_jadwal'  => $this->svc->jalankanUbahJadwal($s, $this->dataJadwal($request), $alasan),
@@ -156,7 +197,15 @@ class KoreksiDataController extends Controller
     private function cek(Request $request): KoreksiPratinjau
     {
         $aksi = $request->input('aksi');
-        abort_unless(in_array($aksi, [...self::AKSI_ASESI, ...self::AKSI_JADWAL], true), 422, 'Aksi tidak dikenal.');
+        abort_unless(in_array($aksi, [...self::AKSI_ASESI, ...self::AKSI_JADWAL, ...self::AKSI_BATCH], true), 422, 'Aksi tidak dikenal.');
+
+        if (in_array($aksi, self::AKSI_BATCH, true)) {
+            $batchId = (string) $request->input('batch_id');
+
+            return $aksi === 'hapus_peserta_batch'
+                ? $this->svc->cekHapusPesertaBatch($batchId, $this->idsPeserta($request))
+                : $this->svc->cekTukBatch($batchId, (int) $request->input('tuk_id'));
+        }
 
         if (in_array($aksi, self::AKSI_JADWAL, true)) {
             $s = $this->schedule($request);
@@ -199,6 +248,15 @@ class KoreksiDataController extends Controller
             'versi'   => (string) $request->input('versi'),
             'samakan' => $request->boolean('samakan'),
         ];
+    }
+
+    /** ID peserta dari form: "1,2,3" (input tersembunyi) atau array. @return int[] */
+    private function idsPeserta(Request $request): array
+    {
+        $v = $request->input('asesmen_ids', []);
+        $ids = is_array($v) ? $v : explode(',', (string) $v);
+
+        return array_values(array_filter(array_map('intval', $ids)));
     }
 
     private function asesmen(Request $request): Asesmen

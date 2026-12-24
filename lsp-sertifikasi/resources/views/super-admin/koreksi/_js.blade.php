@@ -22,7 +22,7 @@
         if (form.dataset.urlSimpan) return new FormData(form);
         const data = {};
         new FormData(form).forEach((v, k) => { data[k] = v; });
-        form.querySelectorAll('input[type=checkbox]').forEach((c) => { data[c.name] = c.checked; });
+        form.querySelectorAll('input[type=checkbox][name]').forEach((c) => { data[c.name] = c.checked; });
         return data;
     };
 

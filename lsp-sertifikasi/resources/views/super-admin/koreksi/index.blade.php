@@ -9,7 +9,7 @@
 
 <div class="alert alert-light border small mb-3">
     <i class="bi bi-info-circle me-1"></i>
-    Untuk membetulkan data yang tidak bisa diubah dari menu biasa: ganti skema, jenis, atau batch asesi,
+    Untuk membetulkan data yang tidak bisa diubah dari menu biasa: ganti skema, jenis, atau batch asesi, hapus peserta batch yang tidak jadi ikut, ganti TUK satu batch,
     membuka kembali dokumen, mengeluarkan asesi dari jadwal, serta mengubah atau membatalkan jadwal yang sudah disetujui.
     Setiap koreksi wajib diberi alasan dan tercatat di <a href="{{ route('super-admin.audit.index') }}">Audit Log</a>.
 </div>
@@ -18,7 +18,7 @@
     <div class="card-body">
         <form method="GET" class="d-flex gap-2">
             <input type="text" name="q" value="{{ $q }}" class="form-control" autofocus
-                placeholder="Nama, email, atau NIK asesi · nomor surat tugas, ID jadwal, atau nama TUK">
+                placeholder="Nama, email, atau NIK asesi · ID batch, instansi · nomor surat tugas, ID jadwal, atau nama TUK">
             <button class="btn btn-primary"><i class="bi bi-search"></i> Cari</button>
         </form>
     </div>
@@ -43,6 +43,29 @@
                 </tr>
             @empty
                 <tr><td colspan="7" class="text-center text-muted py-3">Tidak ada asesi yang cocok.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white fw-semibold">Batch kolektif <span class="badge bg-secondary">{{ $batches->count() }}</span></div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Batch</th><th>TUK</th><th>Skema</th><th class="text-center">Peserta</th><th class="text-center">Masih Terdaftar</th><th></th></tr></thead>
+            <tbody>
+            @forelse($batches as $b)
+                <tr>
+                    <td class="small">{{ $b->collective_batch_id }}</td>
+                    <td class="small">{{ $b->tuk_nama }}</td>
+                    <td class="small">{{ $b->skema_nama }}</td>
+                    <td class="text-center">{{ $b->jumlah }}</td>
+                    <td class="text-center">{{ $b->terdaftar }}</td>
+                    <td class="text-end"><a href="{{ route('super-admin.koreksi.batch', $b->collective_batch_id) }}" class="btn btn-sm btn-outline-primary">Koreksi</a></td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="text-center text-muted py-3">Tidak ada batch yang cocok.</td></tr>
             @endforelse
             </tbody>
         </table>

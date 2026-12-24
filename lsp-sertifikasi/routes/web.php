@@ -570,6 +570,7 @@ Route::middleware(['auth', 'role:admin', 'super.admin'])->prefix('super-admin')-
         Route::post('/asesi/{asesmen}/data/{bagian}/pratinjau', 'dataPratinjau')->name('data.pratinjau');
         Route::post('/asesi/{asesmen}/data/{bagian}', 'dataSimpan')->name('data.simpan');
         Route::get('/jadwal/{schedule}', 'jadwal')->name('jadwal');
+        Route::get('/batch/{batchId}', 'batch')->name('batch');
         Route::post('/pratinjau', 'pratinjau')->name('pratinjau');
         Route::post('/jalankan', 'jalankan')->name('jalankan');
     });

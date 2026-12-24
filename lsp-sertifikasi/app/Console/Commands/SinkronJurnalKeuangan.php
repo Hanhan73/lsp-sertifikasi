@@ -116,6 +116,12 @@ class SinkronJurnalKeuangan extends Command
                 'judul' => "{$t['jenis']} #{$t['id']} {$t['label']}", 'user_id' => $t['user_id'], 'aksi' => $t['jalankan'],
             ]));
         }
+        $manual = $salah->filter(fn ($s) => $s['perbaiki'] === null);
+        if ($manual->isNotEmpty()) {
+            $this->warn("{$manual->count()} jurnal bertanda PERIKSA MANUAL tidak diubah: pembayaran asesinya sudah terhapus, "
+                . 'tapi uangnya mungkin benar diterima. Cek mutasi bank dulu.');
+        }
+        $salah = $salah->reject(fn ($s) => $s['perbaiki'] === null);
         if ($salah->isNotEmpty() && $this->confirm("Perbaiki {$salah->count()} jurnal yang tidak cocok?", true)) {
             $jalan = $jalan->merge($salah->map(fn ($s) => [
                 'judul' => "{$s['jenis']} {$s['nomor']} ({$s['tindakan']})", 'user_id' => $s['user_id'], 'aksi' => $s['perbaiki'],

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Bendahara;
 
 use App\Http\Controllers\Controller;
+use App\Models\Asesmen;
+use App\Models\Asesor;
 use App\Models\CollectivePayment;
 use App\Models\HonorPayment;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\Tuk;
 use Illuminate\Http\Request;
 
 /**
@@ -22,6 +25,40 @@ class DokumenKeuanganController extends Controller
         'honor'             => 'Kwitansi Honor Asesor',
     ];
 
+    /** Kolom yang boleh diurutkan per tab (kunci URL → kolom/subquery). Kunci pertama = urutan bawaan. */
+    private function kolomUrut(string $tab): array
+    {
+        return match ($tab) {
+            'invoice-kolektif' => [
+                'tanggal' => 'issued_at',
+                'nomor'   => 'invoice_number',
+                'tuk'     => Tuk::select('name')->whereColumn('tuks.id', 'invoices.tuk_id'),
+                'total'   => 'total_amount',
+                'status'  => 'status',
+            ],
+            'kwitansi-kolektif' => [
+                'tanggal'  => 'verified_at',
+                'invoice'  => Invoice::select('invoice_number')->whereColumn('invoices.id', 'collective_payments.invoice_id'),
+                'angsuran' => 'installment_number',
+                'batch'    => 'batch_id',
+                'nominal'  => 'amount',
+            ],
+            'individu' => [
+                'tanggal' => 'created_at',
+                'nama'    => Asesmen::select('full_name')->whereColumn('asesmens.id', 'payments.asesmen_id'),
+                'nominal' => 'amount',
+                'status'  => 'status',
+            ],
+            'honor' => [
+                'tanggal' => 'tanggal_kwitansi',
+                'nomor'   => 'nomor_kwitansi',
+                'asesor'  => Asesor::select('nama')->whereColumn('asesors.id', 'honor_payments.asesor_id'),
+                'total'   => 'total',
+                'status'  => 'status',
+            ],
+        };
+    }
+
     public function index(Request $request)
     {
         $tab = array_key_exists($request->query('tab'), self::TAB) ? $request->query('tab') : 'invoice-kolektif';
@@ -29,12 +66,23 @@ class DokumenKeuanganController extends Controller
         $bulan = (int) $request->query('bulan') ?: null;
         $tahun = (int) $request->query('tahun') ?: null;
 
-        $rows = match ($tab) {
-            'invoice-kolektif'  => $this->invoiceKolektif($q, $bulan, $tahun),
-            'kwitansi-kolektif' => $this->kwitansiKolektif($q, $bulan, $tahun),
-            'individu'          => $this->individu($q, $bulan, $tahun),
-            'honor'             => $this->honor($q, $bulan, $tahun),
+        $kolom = $this->kolomUrut($tab);
+        $sort  = array_key_exists($request->query('sort'), $kolom) ? $request->query('sort') : array_key_first($kolom);
+        $arah  = $request->query('arah') === 'asc' ? 'asc' : 'desc';
+
+        [$query, $kolomTanggal] = match ($tab) {
+            'invoice-kolektif'  => [$this->invoiceKolektif($q), 'issued_at'],
+            'kwitansi-kolektif' => [$this->kwitansiKolektif($q), 'verified_at'],
+            'individu'          => [$this->individu($q), 'created_at'],
+            'honor'             => [$this->honor($q), 'tanggal_kwitansi'],
         };
+
+        $rows = $query
+            ->when($tahun, fn ($w) => $w->whereYear($kolomTanggal, $tahun))
+            ->when($bulan, fn ($w) => $w->whereMonth($kolomTanggal, $bulan))
+            ->orderBy($kolom[$sort], $arah)
+            ->orderBy('id', $arah)
+            ->paginate(25)->withQueryString();
 
         $jumlah = [
             'invoice-kolektif'  => Invoice::where('batch_ids', 'not like', '%DUMMY-BATCH-%')->count(),
@@ -45,67 +93,48 @@ class DokumenKeuanganController extends Controller
 
         return view('bendahara.dokumen.index', [
             'tab' => $tab, 'tabs' => self::TAB, 'rows' => $rows, 'jumlah' => $jumlah,
-            'q' => $q, 'bulan' => $bulan, 'tahun' => $tahun,
+            'q' => $q, 'bulan' => $bulan, 'tahun' => $tahun, 'sort' => $sort, 'arah' => $arah,
             'tahunList' => range((int) now()->year, 2024),
         ]);
     }
 
-    private function periode($query, string $kolom, ?int $bulan, ?int $tahun)
+    private function invoiceKolektif(string $q)
     {
-        return $query
-            ->when($tahun, fn ($w) => $w->whereYear($kolom, $tahun))
-            ->when($bulan, fn ($w) => $w->whereMonth($kolom, $bulan));
-    }
-
-    private function invoiceKolektif(string $q, ?int $bulan, ?int $tahun)
-    {
-        $query = Invoice::with(['tuk', 'collectivePayments'])
+        return Invoice::with(['tuk', 'collectivePayments'])
             ->where('batch_ids', 'not like', '%DUMMY-BATCH-%')
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x
                 ->where('invoice_number', 'like', "%{$q}%")
                 ->orWhere('recipient_name', 'like', "%{$q}%")
                 ->orWhere('batch_ids', 'like', "%{$q}%")
                 ->orWhereHas('tuk', fn ($t) => $t->where('name', 'like', "%{$q}%"))));
-
-        return $this->periode($query, 'issued_at', $bulan, $tahun)
-            ->orderByDesc('issued_at')->orderByDesc('id')->paginate(25)->withQueryString();
     }
 
-    private function kwitansiKolektif(string $q, ?int $bulan, ?int $tahun)
+    private function kwitansiKolektif(string $q)
     {
-        $query = CollectivePayment::with(['invoice.tuk'])
+        return CollectivePayment::with(['invoice.tuk'])
             ->where('status', 'verified')
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x
                 ->where('batch_id', 'like', "%{$q}%")
                 ->orWhereHas('invoice', fn ($i) => $i->where('invoice_number', 'like', "%{$q}%")
                     ->orWhere('recipient_name', 'like', "%{$q}%")
                     ->orWhereHas('tuk', fn ($t) => $t->where('name', 'like', "%{$q}%")))));
-
-        return $this->periode($query, 'verified_at', $bulan, $tahun)
-            ->orderByDesc('verified_at')->orderByDesc('id')->paginate(25)->withQueryString();
     }
 
-    private function individu(string $q, ?int $bulan, ?int $tahun)
+    private function individu(string $q)
     {
-        $query = Payment::with(['asesmen.skema', 'asesmen.tuk'])
+        return Payment::with(['asesmen.skema', 'asesmen.tuk'])
             ->whereHas('asesmen', fn ($a) => $a->bukanDummy())
             ->when($q !== '', fn ($w) => $w->whereHas('asesmen', fn ($a) => $a
                 ->where('full_name', 'like', "%{$q}%")
                 ->orWhere('collective_batch_id', 'like', "%{$q}%")
                 ->orWhereHas('tuk', fn ($t) => $t->where('name', 'like', "%{$q}%"))));
-
-        return $this->periode($query, 'created_at', $bulan, $tahun)
-            ->orderByDesc('created_at')->orderByDesc('id')->paginate(25)->withQueryString();
     }
 
-    private function honor(string $q, ?int $bulan, ?int $tahun)
+    private function honor(string $q)
     {
-        $query = HonorPayment::with(['asesor'])
+        return HonorPayment::with(['asesor'])
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x
                 ->where('nomor_kwitansi', 'like', "%{$q}%")
                 ->orWhereHas('asesor', fn ($s) => $s->where('nama', 'like', "%{$q}%"))));
-
-        return $this->periode($query, 'tanggal_kwitansi', $bulan, $tahun)
-            ->orderByDesc('tanggal_kwitansi')->orderByDesc('id')->paginate(25)->withQueryString();
     }
 }

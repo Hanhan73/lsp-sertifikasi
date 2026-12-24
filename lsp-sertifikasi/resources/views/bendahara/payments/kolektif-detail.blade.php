@@ -128,6 +128,30 @@
     </div>
     <div class="card-body">
 
+        @if(!empty($selisihPeserta))
+        <div class="alert alert-warning">
+            <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle"></i> Jumlah asesi di invoice berbeda dengan peserta batch sekarang</div>
+            <ul class="small mb-2">
+                @foreach($selisihPeserta as $s)
+                <li>{{ $s['skema_name'] }}: di invoice <strong>{{ $s['di_invoice'] }}</strong> orang, peserta sekarang <strong>{{ $s['sekarang'] }}</strong> orang</li>
+                @endforeach
+            </ul>
+            @if($invoice->status === 'draft')
+            <form action="{{ route('bendahara.payments.kolektif.invoice.sinkron-peserta', $invoice) }}" method="POST" class="d-inline">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-warning"
+                        onclick="return confirm('Sesuaikan jumlah asesi invoice dengan peserta batch sekarang? Harga satuan tidak berubah.')">
+                    <i class="bi bi-arrow-repeat"></i> Sesuaikan jumlah peserta
+                </button>
+            </form>
+            @elseif($invoice->status === 'sent' && empty($adaPembayaranBerjalan))
+            <div class="small">Klik <strong>Tarik ke Draft</strong> di atas, lalu tekan <strong>Sesuaikan jumlah peserta</strong> dan kirim ulang invoice.</div>
+            @else
+            <div class="small">Invoice sudah punya angsuran yang diproses, jadi tidak bisa diubah otomatis. Hubungi admin sistem untuk koreksi.</div>
+            @endif
+        </div>
+        @endif
+
         @if($invoice->status !== 'draft')
         {{-- View only --}}
         <div class="row mb-3">

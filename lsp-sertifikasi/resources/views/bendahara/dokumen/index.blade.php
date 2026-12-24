@@ -10,6 +10,14 @@
 @php
     $rp = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.');
     $tgl = fn ($d) => $d ? \Carbon\Carbon::parse($d)->translatedFormat('d M Y') : '-';
+    // Judul kolom yang bisa diklik untuk mengurutkan (klik lagi = balik arah).
+    $urut = function (string $key, string $label, string $class = '') use ($sort, $arah) {
+        $aktif = $sort === $key;
+        $url = request()->fullUrlWithQuery(['sort' => $key, 'arah' => $aktif && $arah === 'asc' ? 'desc' : 'asc', 'page' => null]);
+        $ikon = $aktif ? ($arah === 'asc' ? 'bi-caret-up-fill' : 'bi-caret-down-fill') : 'bi-chevron-expand text-muted';
+        return '<th class="' . e($class) . ' text-nowrap"><a href="' . e($url) . '" class="text-reset text-decoration-none">'
+            . e($label) . ' <i class="bi ' . $ikon . ' small"></i></a></th>';
+    };
 @endphp
 
 @section('content')
@@ -29,6 +37,8 @@
     <div class="card-body py-2">
         <form method="GET" action="{{ route('bendahara.dokumen.index') }}" class="row g-2 align-items-end">
             <input type="hidden" name="tab" value="{{ $tab }}">
+            <input type="hidden" name="sort" value="{{ $sort }}">
+            <input type="hidden" name="arah" value="{{ $arah }}">
             <div class="col-md-4">
                 <label class="form-label mb-1 small">Cari</label>
                 <input type="text" name="q" value="{{ $q }}" class="form-control form-control-sm"
@@ -68,8 +78,8 @@
 
         @if($tab === 'invoice-kolektif')
             <thead class="table-light">
-                <tr><th>Nomor Invoice</th><th>Tanggal</th><th>TUK / Penerima</th><th>Batch</th>
-                    <th class="text-end">Total</th><th class="text-end">Terbayar</th><th>Status</th><th class="text-end">Dokumen</th></tr>
+                <tr>{!! $urut('nomor', 'Nomor Invoice') !!}{!! $urut('tanggal', 'Tanggal') !!}{!! $urut('tuk', 'TUK / Penerima') !!}<th>Batch</th>
+                    {!! $urut('total', 'Total', 'text-end') !!}<th class="text-end">Terbayar</th>{!! $urut('status', 'Status') !!}<th class="text-end">Dokumen</th></tr>
             </thead>
             <tbody>
             @forelse($rows as $inv)
@@ -98,8 +108,8 @@
 
         @elseif($tab === 'kwitansi-kolektif')
             <thead class="table-light">
-                <tr><th>Invoice</th><th>Angsuran</th><th>Tanggal Verifikasi</th><th>TUK</th><th>Batch</th>
-                    <th class="text-end">Nominal</th><th class="text-end">Kwitansi</th></tr>
+                <tr>{!! $urut('invoice', 'Invoice') !!}{!! $urut('angsuran', 'Angsuran') !!}{!! $urut('tanggal', 'Tanggal Verifikasi') !!}<th>TUK</th>{!! $urut('batch', 'Batch') !!}
+                    {!! $urut('nominal', 'Nominal', 'text-end') !!}<th class="text-end">Kwitansi</th></tr>
             </thead>
             <tbody>
             @forelse($rows as $cp)
@@ -126,8 +136,8 @@
 
         @elseif($tab === 'individu')
             <thead class="table-light">
-                <tr><th>Asesi</th><th>Skema</th><th>TUK</th><th>Tanggal</th>
-                    <th class="text-end">Nominal</th><th>Status</th><th class="text-end">Dokumen</th></tr>
+                <tr>{!! $urut('nama', 'Asesi') !!}<th>Skema</th><th>TUK</th>{!! $urut('tanggal', 'Tanggal') !!}
+                    {!! $urut('nominal', 'Nominal', 'text-end') !!}{!! $urut('status', 'Status') !!}<th class="text-end">Dokumen</th></tr>
             </thead>
             <tbody>
             @forelse($rows as $p)
@@ -162,8 +172,8 @@
 
         @else
             <thead class="table-light">
-                <tr><th>Nomor Kwitansi</th><th>Tanggal</th><th>Asesor</th>
-                    <th class="text-end">Total</th><th>Status</th><th class="text-end">Kwitansi</th></tr>
+                <tr>{!! $urut('nomor', 'Nomor Kwitansi') !!}{!! $urut('tanggal', 'Tanggal') !!}{!! $urut('asesor', 'Asesor') !!}
+                    {!! $urut('total', 'Total', 'text-end') !!}{!! $urut('status', 'Status') !!}<th class="text-end">Kwitansi</th></tr>
             </thead>
             <tbody>
             @forelse($rows as $h)
@@ -191,7 +201,7 @@
         </table>
     </div>
     @if($rows->hasPages())
-    <div class="card-footer">{{ $rows->links() }}</div>
+    <div class="card-footer">{{ $rows->links('pagination::bootstrap-5') }}</div>
     @endif
 </div>
 @endsection

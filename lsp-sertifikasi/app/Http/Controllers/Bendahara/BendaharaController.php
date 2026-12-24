@@ -261,6 +261,7 @@ class BendaharaController extends Controller
     {
         // Batch simulasi (akun dummy) tidak pernah ditagihkan.
         $tuks = Asesmen::bukanDummy()->where('is_collective', true)
+            ->whereNotNull('collective_batch_id') // peserta "tanpa batch" tidak ditagihkan
             ->select(
                 'tuk_id',
                 DB::raw('COUNT(DISTINCT collective_batch_id) as jumlah_batch'),
@@ -302,6 +303,7 @@ class BendaharaController extends Controller
     {
         // Semua batch milik TUK ini
         $batches = Asesmen::bukanDummy()->where('is_collective', true)
+            ->whereNotNull('collective_batch_id') // peserta "tanpa batch" tidak ditagihkan
             ->where('tuk_id', $tuk->id)
             ->select(
                 'collective_batch_id',
@@ -359,13 +361,78 @@ class BendaharaController extends Controller
         // skemaGroups untuk form edit (hanya saat draft)
         $skemaGroups = collect($invoice->items);
 
+        // Jumlah di item invoice adalah snapshot saat dibuat; bandingkan dengan peserta batch sekarang.
+        $selisihPeserta = $this->selisihPeserta($invoice);
+
         return view('bendahara.payments.kolektif-detail', compact(
             'invoice',
             'tuk',
             'asesmens',
             'skemaGroups',
-            'collectivePayments'
+            'collectivePayments',
+            'selisihPeserta'
         ));
+    }
+
+    /**
+     * Item invoice dihitung ulang dari peserta batch saat ini.
+     * Harga satuan item lama dipertahankan; skema baru memakai tarif skema.
+     */
+    private function itemSesuaiPeserta(Invoice $invoice): array
+    {
+        $lama = collect($invoice->items)->keyBy('skema_id');
+
+        return Asesmen::bukanDummy()->whereIn('collective_batch_id', $invoice->batch_ids ?? [])
+            ->with('skema')->get()
+            ->groupBy('skema_id')
+            ->map(function ($group, $skemaId) use ($lama) {
+                $skema  = $group->first()->skema;
+                $harga  = (float) ($lama[$skemaId]['harga_satuan'] ?? $skema?->fee ?? 0);
+                $jumlah = $group->count();
+                return [
+                    'skema_id'     => (int) $skemaId,
+                    'skema_name'   => $lama[$skemaId]['skema_name'] ?? $skema?->name ?? '-',
+                    'jumlah'       => $jumlah,
+                    'harga_satuan' => $harga,
+                    'subtotal'     => $harga * $jumlah,
+                ];
+            })->values()->all();
+    }
+
+    /** @return array<int, array{skema_name: string, di_invoice: int, sekarang: int}> */
+    private function selisihPeserta(Invoice $invoice): array
+    {
+        $lama = collect($invoice->items)->keyBy('skema_id');
+        $baru = collect($this->itemSesuaiPeserta($invoice))->keyBy('skema_id');
+
+        return $lama->keys()->merge($baru->keys())->unique()
+            ->map(fn ($id) => [
+                'skema_name' => $baru[$id]['skema_name'] ?? $lama[$id]['skema_name'] ?? '-',
+                'di_invoice' => (int) ($lama[$id]['jumlah'] ?? 0),
+                'sekarang'   => (int) ($baru[$id]['jumlah'] ?? 0),
+            ])
+            ->filter(fn ($r) => $r['di_invoice'] !== $r['sekarang'])
+            ->values()->all();
+    }
+
+    /** Sesuaikan jumlah asesi di invoice draft dengan peserta batch saat ini. */
+    public function kolektifInvoiceSinkronPeserta(Invoice $invoice)
+    {
+        abort_if($invoice->status !== 'draft', 403, 'Tarik invoice ke draft dulu sebelum menyesuaikan jumlah peserta.');
+
+        $items = $this->itemSesuaiPeserta($invoice);
+        if (empty($items)) {
+            return back()->with('error', 'Batch di invoice ini tidak punya peserta lagi. Hapus atau ubah invoice secara manual.');
+        }
+
+        $sebelum = ['items' => $invoice->items, 'total_amount' => (float) $invoice->total_amount];
+        $invoice->update(['items' => $items, 'total_amount' => collect($items)->sum('subtotal')]);
+
+        \App\Services\AuditLogger::log('invoice.sinkron_peserta', $invoice, 'Sesuaikan jumlah peserta invoice ' . $invoice->invoice_number,
+            ['sebelum' => $sebelum, 'sesudah' => ['items' => $items, 'total_amount' => (float) $invoice->total_amount]]);
+
+        return redirect()->route('bendahara.payments.kolektif.detail', $invoice)
+            ->with('success', 'Jumlah peserta invoice disesuaikan. Total baru Rp ' . number_format($invoice->total_amount, 0, ',', '.') . '.');
     }
 
     /**

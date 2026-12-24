@@ -60,6 +60,25 @@ class DokumenKeuanganTest extends TestCase
         $this->get(route('bendahara.dashboard'))->assertSee(route('bendahara.dokumen.index'));
     }
 
+    public function test_bisa_diurutkan_per_kolom(): void
+    {
+        $batch = $this->makeBatch(1, false);
+        $tukId = $batch->first()->tuk_id;
+        $this->invoice('INV/B-200', ['B1'], $tukId)->update(['total_amount' => 200]);
+        $this->invoice('INV/A-900', ['B2'], $tukId)->update(['total_amount' => 900]);
+        $this->actingAs($this->makeUserWithRole('bendahara'));
+
+        $this->get(route('bendahara.dokumen.index', ['sort' => 'nomor', 'arah' => 'asc']))->assertOk()
+            ->assertSeeInOrder(['INV/A-900', 'INV/B-200']);
+        $this->get(route('bendahara.dokumen.index', ['sort' => 'total', 'arah' => 'asc']))->assertOk()
+            ->assertSeeInOrder(['INV/B-200', 'INV/A-900']);
+        // kolom tak dikenal → urutan bawaan, tidak error
+        $this->get(route('bendahara.dokumen.index', ['sort' => 'id; drop', 'arah' => 'x']))->assertOk();
+        foreach (['kwitansi-kolektif' => 'invoice', 'individu' => 'nama', 'honor' => 'asesor'] as $tab => $kolom) {
+            $this->get(route('bendahara.dokumen.index', ['tab' => $tab, 'sort' => $kolom, 'arah' => 'asc']))->assertOk();
+        }
+    }
+
     public function test_kwitansi_kolektif_menolak_angsuran_invoice_lain(): void
     {
         $batch = $this->makeBatch(1, false);

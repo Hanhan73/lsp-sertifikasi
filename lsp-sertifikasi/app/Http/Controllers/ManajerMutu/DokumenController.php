@@ -1,0 +1,316 @@
+<?php
+
+namespace App\Http\Controllers\ManajerMutu;
+
+use App\Http\Controllers\Controller;
+use App\Models\DokumenManajerMutu;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Satu controller untuk Arsip, Pedoman, dan Dokumen Mutu.
+ * Jenis datang dari URL dan sudah dibatasi whereIn di routes/web.php.
+ */
+class DokumenController extends Controller
+{
+    private const DISK = 'private';
+
+    public function index(Request $request, string $jenis)
+    {
+        $info = DokumenManajerMutu::jenisInfo($jenis);
+
+        $filter = [
+            'q'        => trim((string) $request->query('q', '')),
+            'kategori' => trim((string) $request->query('kategori', '')),
+            'dari'     => $this->tanggalValid($request->query('dari')),
+            'sampai'   => $this->tanggalValid($request->query('sampai')),
+        ];
+
+        $totalJenis = DokumenManajerMutu::where('jenis', $jenis)->count();
+
+        $dokumens = DokumenManajerMutu::where('jenis', $jenis)
+            ->when($filter['q'] !== '', function ($q) use ($filter) {
+                $term = '%' . $filter['q'] . '%';
+                $q->where(fn($w) => $w->where('nama_dokumen', 'like', $term)
+                    ->orWhere('file_name', 'like', $term)
+                    ->orWhere('kategori', 'like', $term));
+            })
+            ->when($filter['kategori'] !== '', fn($q) => $q->where('kategori', $filter['kategori']))
+            ->when($filter['dari'], fn($q) => $q->whereDate('tanggal_dokumen', '>=', $filter['dari']))
+            ->when($filter['sampai'], fn($q) => $q->whereDate('tanggal_dokumen', '<=', $filter['sampai']))
+            ->orderByDesc('tanggal_dokumen')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('manajer-mutu.dokumen.index', [
+            'jenis'      => $jenis,
+            'info'       => $info,
+            'dokumens'   => $dokumens,
+            'totalJenis' => $totalJenis,
+            'kategoris'  => $this->daftarKategori($jenis),
+            'filter'     => $filter,
+        ]);
+    }
+
+    public function store(Request $request, string $jenis)
+    {
+        DokumenManajerMutu::jenisInfo($jenis);
+        $data = $this->validasi($request, $jenis, fileWajib: true);
+
+        $file = $request->file('file');
+        $path = $this->simpanFile($file, $jenis);
+        if (!$path) {
+            return $this->gagal('tambah', 'File gagal disimpan. Silakan coba lagi.');
+        }
+
+        try {
+            DokumenManajerMutu::create($data + [
+                'jenis'       => $jenis,
+                'file_path'   => $path,
+                'file_name'   => $this->namaAsli($file),
+                'file_mime'   => (string) ($file->getMimeType() ?: 'application/octet-stream'),
+                'file_size'   => (int) $file->getSize(),
+                'uploaded_by' => $request->user()->id,
+            ]);
+        } catch (Throwable $e) {
+            Storage::disk(self::DISK)->delete($path);
+            Log::error('Gagal menyimpan dokumen manajer mutu', ['error' => $e->getMessage()]);
+            return $this->gagal('tambah', 'Dokumen gagal disimpan. Silakan coba lagi.');
+        }
+
+        return redirect()->route('manajer-mutu.dokumen.index', $jenis)
+            ->with('success', "Dokumen \"{$data['nama_dokumen']}\" berhasil ditambahkan.");
+    }
+
+    public function update(Request $request, string $jenis, DokumenManajerMutu $dokumen)
+    {
+        $this->pastikanJenis($dokumen, $jenis);
+        $data = $this->validasi($request, $jenis, fileWajib: false, editId: $dokumen->id);
+
+        $fileLama = $dokumen->file_path;
+        $pathBaru = null;
+
+        if ($request->hasFile('file')) {
+            $file     = $request->file('file');
+            $pathBaru = $this->simpanFile($file, $jenis);
+            if (!$pathBaru) {
+                return $this->gagal('edit', 'File gagal disimpan. Silakan coba lagi.', $dokumen->id);
+            }
+            $data += [
+                'file_path' => $pathBaru,
+                'file_name' => $this->namaAsli($file),
+                'file_mime' => (string) ($file->getMimeType() ?: 'application/octet-stream'),
+                'file_size' => (int) $file->getSize(),
+            ];
+        }
+
+        try {
+            $dokumen->update($data);
+        } catch (Throwable $e) {
+            if ($pathBaru) {
+                Storage::disk(self::DISK)->delete($pathBaru);
+            }
+            Log::error('Gagal memperbarui dokumen manajer mutu', ['id' => $dokumen->id, 'error' => $e->getMessage()]);
+            return $this->gagal('edit', 'Dokumen gagal diperbarui. Silakan coba lagi.', $dokumen->id);
+        }
+
+        // File lama baru dihapus setelah database berhasil diperbarui.
+        if ($pathBaru && $fileLama && $fileLama !== $pathBaru) {
+            Storage::disk(self::DISK)->delete($fileLama);
+        }
+
+        return redirect()->route('manajer-mutu.dokumen.index', $jenis)
+            ->with('success', "Dokumen \"{$dokumen->nama_dokumen}\" berhasil diperbarui.");
+    }
+
+    public function destroy(string $jenis, DokumenManajerMutu $dokumen)
+    {
+        $this->pastikanJenis($dokumen, $jenis);
+
+        $nama = $dokumen->nama_dokumen;
+        $path = $dokumen->file_path;
+
+        $dokumen->delete();
+        if ($path) {
+            Storage::disk(self::DISK)->delete($path);
+        }
+
+        return redirect()->route('manajer-mutu.dokumen.index', $jenis)
+            ->with('success', "Dokumen \"{$nama}\" berhasil dihapus.");
+    }
+
+    public function preview(string $jenis, DokumenManajerMutu $dokumen)
+    {
+        $this->pastikanJenis($dokumen, $jenis);
+        $this->pastikanFileAda($dokumen);
+
+        $mime = $dokumen->preview_mime;
+        abort_unless($mime, 404, 'Preview tidak tersedia untuk format ini.');
+
+        return Storage::disk(self::DISK)->response($dokumen->file_path, $dokumen->file_name, [
+            'Content-Type'           => $mime,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control'          => 'private, no-store',
+        ], 'inline');
+    }
+
+    public function download(string $jenis, DokumenManajerMutu $dokumen)
+    {
+        $this->pastikanJenis($dokumen, $jenis);
+        $this->pastikanFileAda($dokumen);
+
+        return Storage::disk(self::DISK)->download($dokumen->file_path, $dokumen->file_name, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control'          => 'private, no-store',
+        ]);
+    }
+
+    // ── Helper ──────────────────────────────────────────────────────────
+
+    private function validasi(Request $request, string $jenis, bool $fileWajib, ?int $editId = null): array
+    {
+        // Rapikan spasi kategori & nama sebelum divalidasi.
+        $request->merge([
+            'nama_dokumen' => $this->rapikan($request->input('nama_dokumen')),
+            'kategori'     => $this->rapikan($request->input('kategori')),
+        ]);
+
+        $ekstensi = implode(',', DokumenManajerMutu::EKSTENSI);
+
+        $validator = validator($request->all(), [
+            'nama_dokumen'    => ['required', 'string', 'max:255'],
+            'kategori'        => ['required', 'string', 'max:100'],
+            'tanggal_dokumen' => ['required', 'date_format:Y-m-d'],
+            'file'            => [
+                $fileWajib ? 'required' : 'nullable',
+                'file',
+                "extensions:{$ekstensi}",
+                'max:' . DokumenManajerMutu::MAKS_KB,
+                // Isi file (MIME dari server, bukan dari browser) harus cocok dengan ekstensinya.
+                function (string $attribute, mixed $file, \Closure $fail) {
+                    if (!$file instanceof UploadedFile || !$file->isValid()) {
+                        return;
+                    }
+                    $ext  = strtolower($file->getClientOriginalExtension());
+                    $mime = strtolower((string) $file->getMimeType());
+                    if (!in_array($mime, DokumenManajerMutu::MIME_PER_EKSTENSI[$ext] ?? [], true)) {
+                        $fail('Isi file tidak sesuai formatnya. Gunakan PDF, Word, Excel, PowerPoint, JPG, atau PNG.');
+                    }
+                },
+            ],
+        ], [
+            'nama_dokumen.required'       => 'Nama dokumen wajib diisi.',
+            'nama_dokumen.max'            => 'Nama dokumen maksimal 255 karakter.',
+            'kategori.required'           => 'Kategori wajib diisi.',
+            'kategori.max'                => 'Kategori maksimal 100 karakter.',
+            'tanggal_dokumen.required'    => 'Tanggal dokumen wajib diisi.',
+            'tanggal_dokumen.date_format' => 'Format tanggal dokumen tidak valid.',
+            'file.required'               => 'File dokumen wajib diunggah.',
+            'file.file'                   => 'File gagal diunggah. Silakan coba lagi.',
+            'file.uploaded'               => 'File gagal diunggah. Pastikan ukurannya tidak lebih dari 20 MB.',
+            'file.extensions'             => 'Format file tidak didukung. Gunakan PDF, Word, Excel, PowerPoint, JPG, atau PNG.',
+            'file.max'                    => 'Ukuran file maksimal 20 MB.',
+        ]);
+
+        if ($validator->fails()) {
+            // Simpan penanda modal agar modal yang benar terbuka lagi setelah redirect.
+            $request->session()->flash('modal_gagal', $editId ? 'edit' : 'tambah');
+            $request->session()->flash('modal_edit_id', $editId);
+        }
+
+        $data = $validator->validate();
+
+        $data['kategori'] = $this->kategoriKanonik($jenis, $data['kategori']);
+        unset($data['file']);
+
+        return $data;
+    }
+
+    /** Pakai ejaan kategori yang sudah ada kalau hanya beda huruf besar/kecil. */
+    private function kategoriKanonik(string $jenis, string $kategori): string
+    {
+        $ada = DokumenManajerMutu::where('jenis', $jenis)
+            ->whereRaw('LOWER(kategori) = ?', [mb_strtolower($kategori)])
+            ->orderBy('id')
+            ->value('kategori');
+
+        return $ada ?? $kategori;
+    }
+
+    private function daftarKategori(string $jenis): array
+    {
+        return DokumenManajerMutu::where('jenis', $jenis)
+            ->orderBy('kategori')
+            ->pluck('kategori')
+            ->unique(fn($k) => mb_strtolower($k))
+            ->values()
+            ->all();
+    }
+
+    private function rapikan(mixed $teks): ?string
+    {
+        if (!is_string($teks)) {
+            return null;
+        }
+        $teks = trim(preg_replace('/\s+/u', ' ', $teks));
+        return $teks === '' ? null : $teks;
+    }
+
+    /** Nama acak 40 karakter + ekstensi asli yang sudah lolos validasi. */
+    private function simpanFile(UploadedFile $file, string $jenis): string|false
+    {
+        $nama = Str::random(40) . '.' . strtolower($file->getClientOriginalExtension());
+        return $file->storeAs("manajer-mutu/{$jenis}", $nama, self::DISK);
+    }
+
+    private function namaAsli($file): string
+    {
+        $nama = basename(str_replace('\\', '/', (string) $file->getClientOriginalName()));
+        // Buang karakter kontrol & kutip agar aman di header Content-Disposition.
+        $nama = preg_replace('/[\x00-\x1F\x7F"]/u', '', $nama);
+        return mb_substr($nama !== '' ? $nama : 'dokumen.' . $file->extension(), 0, 255);
+    }
+
+    private function tanggalValid(mixed $nilai): ?string
+    {
+        if (!is_string($nilai) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $nilai)) {
+            return null;
+        }
+        [$y, $m, $d] = array_map('intval', explode('-', $nilai));
+        return checkdate($m, $d, $y) ? $nilai : null;
+    }
+
+    private function pastikanJenis(DokumenManajerMutu $dokumen, string $jenis): void
+    {
+        abort_unless($dokumen->jenis === $jenis, 404);
+    }
+
+    private function pastikanFileAda(DokumenManajerMutu $dokumen): void
+    {
+        if ($dokumen->file_path && Storage::disk(self::DISK)->exists($dokumen->file_path)) {
+            return;
+        }
+
+        Log::warning('File dokumen manajer mutu hilang dari storage', [
+            'id' => $dokumen->id, 'path' => $dokumen->file_path,
+        ]);
+
+        // Halaman 404 ringkas (tanpa layout) supaya pesannya terbaca, juga di dalam iframe preview.
+        throw new HttpResponseException(
+            response()->view('manajer-mutu.file-hilang', ['dokumen' => $dokumen], 404)
+        );
+    }
+
+    private function gagal(string $modal, string $pesan, ?int $editId = null)
+    {
+        return back()->withInput()
+            ->with('error', $pesan)
+            ->with('modal_gagal', $modal)
+            ->with('modal_edit_id', $editId);
+    }
+}

@@ -19,6 +19,7 @@ class AkunController extends Controller
         'admin'               => 'Admin',
         'direktur'            => 'Direktur',
         'manajer_sertifikasi' => 'Manajer Sertifikasi',
+        'manajer_mutu'        => 'Manajer Mutu',
         'bendahara'           => 'Bendahara',
     ];
 
@@ -32,6 +33,7 @@ class AkunController extends Controller
         'admin'               => 'admin.dashboard',
         'direktur'            => 'direktur.dashboard',
         'manajer_sertifikasi' => 'manajer-sertifikasi.index',
+        'manajer_mutu'        => 'manajer-mutu.dashboard',
         'bendahara'           => 'bendahara.dashboard',
         'tuk'                 => 'tuk.dashboard',
         'asesor'              => 'asesor.dashboard',
@@ -48,7 +50,7 @@ class AkunController extends Controller
                 $term = '%' . trim($request->q) . '%';
                 $q->where(fn($w) => $w->where('name', 'like', $term)->orWhere('email', 'like', $term));
             })
-            ->orderByRaw("FIELD(role, 'admin', 'direktur', 'manajer_sertifikasi', 'bendahara', 'tuk', 'asesor', 'asesi')")
+            ->orderByRaw("FIELD(role, 'admin', 'direktur', 'manajer_sertifikasi', 'manajer_mutu', 'bendahara', 'tuk', 'asesor', 'asesi')")
             ->orderBy('name')
             ->paginate(25)
             ->withQueryString();

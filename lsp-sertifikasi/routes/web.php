@@ -68,6 +68,12 @@ use App\Http\Controllers\ManajerSertifikasi\DistribusiSoalController;
 use App\Http\Controllers\ManajerSertifikasi\SkUjikomController;
 use App\Http\Controllers\ManajerSertifikasi\HasilAsesmenController;
 
+// Manajer Mutu
+use App\Http\Controllers\ManajerMutu\DashboardController as ManajerMutuDashboardController;
+use App\Http\Controllers\ManajerMutu\DokumenController as ManajerMutuDokumenController;
+use App\Http\Controllers\ManajerMutu\AuditMutuController as ManajerMutuAuditController;
+use App\Models\DokumenManajerMutu;
+
 // Bendahara
 use App\Http\Controllers\Bendahara\BendaharaController;
 use App\Http\Controllers\Bendahara\HonorAsesorController;
@@ -1166,6 +1172,31 @@ Route::middleware(['auth', 'role:manajer_sertifikasi'])
             Route::get('/jadwal/{schedule}/asesi/{asesmen}/pdf', [\App\Http\Controllers\ManajerSertifikasi\FrAk03ManajerController::class, 'exportPdf'])
                 ->name('pdf');
         });
+    });
+
+
+// ─── Manajer Mutu (Quality Manager) ───────────────────────────────────────────
+Route::middleware(['auth', 'role:manajer_mutu'])
+    ->prefix('manajer-mutu')
+    ->name('manajer-mutu.')
+    ->group(function () {
+
+        // Route statis dulu, sebelum wildcard {jenis}.
+        Route::get('/', [ManajerMutuDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/audit-mutu', [ManajerMutuAuditController::class, 'index'])->name('audit-mutu');
+
+        // Arsip, Pedoman, Dokumen Mutu: satu controller, dibedakan {jenis}.
+        Route::prefix('{jenis}')
+            ->whereIn('jenis', array_keys(DokumenManajerMutu::JENIS))
+            ->name('dokumen.')
+            ->group(function () {
+                Route::get('/',                   [ManajerMutuDokumenController::class, 'index'])->name('index');
+                Route::post('/',                  [ManajerMutuDokumenController::class, 'store'])->name('store');
+                Route::put('/{dokumen}',          [ManajerMutuDokumenController::class, 'update'])->name('update')->whereNumber('dokumen');
+                Route::delete('/{dokumen}',       [ManajerMutuDokumenController::class, 'destroy'])->name('destroy')->whereNumber('dokumen');
+                Route::get('/{dokumen}/preview',  [ManajerMutuDokumenController::class, 'preview'])->name('preview')->whereNumber('dokumen');
+                Route::get('/{dokumen}/download', [ManajerMutuDokumenController::class, 'download'])->name('download')->whereNumber('dokumen');
+            });
     });
 
 

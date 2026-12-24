@@ -46,6 +46,10 @@ class ProfileController extends Controller
             return view('profile.manajer_sertifikasi', compact('user'));
         }
 
+        if ($user->isManajerMutu()) {
+            return view('profile.manajer_mutu', compact('user'));
+        }
+
         if ($user->isDirektur()) {
             return view('profile.direktur', compact('user'));
         }

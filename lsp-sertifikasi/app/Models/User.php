@@ -181,6 +181,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->role === 'manajer_sertifikasi';
     }
 
+    public function isManajerMutu(): bool
+    {
+        return $this->role === 'manajer_mutu';
+    }
+
     public function isBendahara(): bool
     {
         return $this->role === 'bendahara';

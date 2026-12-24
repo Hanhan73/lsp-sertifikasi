@@ -361,6 +361,10 @@
                 <a class="nav-btn nav-btn-primary" href="{{ route('manajer-sertifikasi.index') }}">
                     <i class="bi bi-speedometer2"></i> Dashboard Manajer
                 </a>
+                @elseif(Auth::user()->isManajerMutu())
+                <a class="nav-btn nav-btn-primary" href="{{ route('manajer-mutu.dashboard') }}">
+                    <i class="bi bi-speedometer2"></i> Dashboard Manajer Mutu
+                </a>
                 @elseif(Auth::user()->isBendahara())
                 <a class="nav-btn nav-btn-primary" href="{{ route('bendahara.dashboard') }}">
                     <i class="bi bi-speedometer2"></i> Dashboard Bendahara
@@ -463,6 +467,19 @@
                     </a>
                     <a href="{{ route('manajer-sertifikasi.sk-ujikom.index') }}" class="btn-hero-secondary">
                         <i class="bi bi-award"></i> SK Ujikom
+                    </a>
+                </div>
+
+                @elseif(Auth::user()->isManajerMutu())
+                <div class="hero-badge"><i class="bi bi-patch-check"></i> Manajer Mutu</div>
+                <h1>Kelola <span class="c-blue">Dokumen Mutu</span> & <span class="c-red">Pedoman</span> LSP</h1>
+                <p class="lead">Simpan dan kelola arsip, pedoman, serta dokumen mutu LSP di satu tempat yang rapi dan mudah dicari.</p>
+                <div class="d-flex flex-wrap gap-3">
+                    <a href="{{ route('manajer-mutu.dashboard') }}" class="btn-hero-primary">
+                        <i class="bi bi-speedometer2"></i> Buka Dashboard
+                    </a>
+                    <a href="{{ route('manajer-mutu.dokumen.index', 'dokumen_mutu') }}" class="btn-hero-secondary">
+                        <i class="bi bi-file-earmark-check"></i> Dokumen Mutu
                     </a>
                 </div>
 
@@ -675,6 +692,34 @@
                     <p>{{ $desc }}</p>
                     <div class="step-action">
                         <a href="{{ route($route) }}" class="btn btn-primary btn-sm w-100">
+                            <i class="bi {{ $icon }} me-1"></i>{{ $label }}
+                        </a>
+                    </div>
+                </div>
+            </div>
+            @endforeach
+        </div>
+
+        @elseif(Auth::user()->isManajerMutu())
+        <div class="section-head">
+            <div class="eyebrow"><i class="bi bi-patch-check"></i> Manajer Mutu</div>
+            <h2>Tugas Manajer Mutu</h2>
+            <div class="underline-accent"></div>
+        </div>
+        <div class="row g-4">
+            @foreach([
+                ['1','Kelola Arsip','Simpan arsip LSP lengkap dengan kategori dan tanggal dokumen','bi-archive',route('manajer-mutu.dokumen.index', 'arsip'),'Arsip'],
+                ['2','Kelola Pedoman','Unggah dan perbarui pedoman yang menjadi acuan kerja LSP','bi-book',route('manajer-mutu.dokumen.index', 'pedoman'),'Pedoman'],
+                ['3','Kelola Dokumen Mutu','Kelola prosedur, formulir, dan dokumen sistem mutu LSP','bi-file-earmark-check',route('manajer-mutu.dokumen.index', 'dokumen_mutu'),'Dokumen Mutu'],
+                ['4','Audit Mutu','Persiapan dan tindak lanjut audit mutu LSP','bi-clipboard2-check',route('manajer-mutu.audit-mutu'),'Audit Mutu'],
+            ] as [$n, $title, $desc, $icon, $url, $label])
+            <div class="col-lg-3 col-md-6">
+                <div class="step-card">
+                    <div class="step-num">{{ $n }}</div>
+                    <h4>{{ $title }}</h4>
+                    <p>{{ $desc }}</p>
+                    <div class="step-action">
+                        <a href="{{ $url }}" class="btn btn-primary btn-sm w-100">
                             <i class="bi {{ $icon }} me-1"></i>{{ $label }}
                         </a>
                     </div>
@@ -903,6 +948,8 @@
                     <a href="{{ route('asesor.dashboard') }}" class="btn-cta-white"><i class="bi bi-speedometer2"></i> Dashboard Asesor</a>
                     @elseif(Auth::user()->isManajerSertifikasi())
                     <a href="{{ route('manajer-sertifikasi.index') }}" class="btn-cta-white"><i class="bi bi-speedometer2"></i> Dashboard Manajer</a>
+                    @elseif(Auth::user()->isManajerMutu())
+                    <a href="{{ route('manajer-mutu.dashboard') }}" class="btn-cta-white"><i class="bi bi-speedometer2"></i> Dashboard Manajer Mutu</a>
                     @elseif(Auth::user()->isBendahara())
                     <a href="{{ route('bendahara.dashboard') }}" class="btn-cta-white"><i class="bi bi-speedometer2"></i> Dashboard Bendahara</a>
                     @elseif(Auth::user()->isDirektur())

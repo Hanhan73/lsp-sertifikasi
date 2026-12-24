@@ -515,15 +515,21 @@ class KoreksiDataService
             $p->tolak[] = 'TUK tujuan adalah TUK simulasi.';
         }
 
-        $terjadwal = $anggota->filter(fn ($a) => $a->schedule_id || in_array($a->status, self::STATUS_TERJADWAL) || filled($a->result));
-        if ($terjadwal->isNotEmpty()) {
-            $p->tolak[] = "{$terjadwal->count()} peserta sudah masuk jadwal atau sudah diases. Batalkan/keluarkan dari jadwal dulu.";
+        // Jadwal & invoice ikut dipindah — kecuali yang digabung dengan peserta/batch lain,
+        // karena tidak bisa dipindah sebagian.
+        [$jadwal, $invoice] = $this->ikutanTukBatch($batchId, $anggota);
+        $idAnggota = $anggota->pluck('id');
+        foreach ($jadwal as $s) {
+            $lain = Asesmen::where('schedule_id', $s->id)->whereNotIn('id', $idAnggota)->count();
+            if ($lain > 0) {
+                $p->tolak[] = "Jadwal {$s->assessment_date?->format('d/m/Y')} juga berisi {$lain} peserta di luar batch ini. Pisahkan jadwalnya dulu.";
+            }
         }
-        if ($this->batchSudahDitagih($batchId)) {
-            $p->tolak[] = 'Batch sudah masuk invoice bendahara (penerimanya TUK lama). Minta bendahara menarik invoice ke draft atau menghapusnya dulu.';
-        }
-        if (\App\Models\CollectivePayment::where('batch_id', $batchId)->exists()) {
-            $p->tolak[] = 'Batch sudah punya angsuran pembayaran kolektif.';
+        foreach ($invoice as $inv) {
+            $batchLain = array_values(array_diff((array) $inv->batch_ids, [$batchId]));
+            if ($batchLain) {
+                $p->tolak[] = "Invoice {$inv->invoice_number} juga menagih batch lain (" . implode(', ', $batchLain) . '). Pisahkan invoice-nya dulu.';
+            }
         }
         if (!$p->boleh()) {
             return $p;
@@ -533,6 +539,16 @@ class KoreksiDataService
         $p->dampak[] = "TUK: {$namaLama} → {$tuk->name}";
         $p->dampak[] = "{$anggota->count()} peserta batch {$batchId} pindah ke TUK baru";
         $p->dampak[] = 'Batch hilang dari daftar TUK lama dan muncul di daftar TUK baru';
+        if ($jadwal->isNotEmpty()) {
+            $p->dampak[] = "{$jadwal->count()} jadwal ikut pindah ke TUK baru (tanggal, asesor, dan hasil tidak berubah)";
+        }
+        if ($invoice->isNotEmpty()) {
+            $angsuran = \App\Models\CollectivePayment::whereIn('invoice_id', $invoice->pluck('id'))->count();
+            $p->dampak[] = "Invoice " . $invoice->pluck('invoice_number')->implode(', ') . ' ikut pindah ke TUK baru'
+                . ($angsuran ? " beserta {$angsuran} angsuran" : '');
+            $p->peringatan[] = 'Nama & alamat penerima yang tertulis di invoice tidak diubah otomatis. Minta bendahara menyesuaikannya bila perlu.';
+            $p->peringatan[] = 'Jurnal keuangan tidak berubah (nominal sama, hanya TUK penagihannya yang pindah).';
+        }
 
         $sudahVerif = $anggota->whereNotNull('tuk_verified_at')->count();
         if ($sudahVerif > 0) {
@@ -547,15 +563,37 @@ class KoreksiDataService
         $this->pastikan($this->cekTukBatch($batchId, $tukId));
         $anggota = $this->anggota($batchId);
         $sebelum = $anggota->mapWithKeys(fn ($a) => [$a->id => $a->tuk_id])->unique()->values()->all();
+        [$jadwal, $invoice] = $this->ikutanTukBatch($batchId, $anggota);
 
-        DB::transaction(function () use ($batchId, $tukId) {
+        DB::transaction(function () use ($batchId, $tukId, $jadwal, $invoice) {
             Asesmen::where('collective_batch_id', $batchId)->update(['tuk_id' => $tukId]);
             Asesmen::where('collective_batch_id', $batchId)->whereNotNull('assigned_tuk_id')->update(['assigned_tuk_id' => $tukId]);
+            if ($jadwal->isNotEmpty()) {
+                Schedule::whereIn('id', $jadwal->pluck('id'))->update(['tuk_id' => $tukId]);
+            }
+            if ($invoice->isNotEmpty()) {
+                Invoice::whereIn('id', $invoice->pluck('id'))->update(['tuk_id' => $tukId]);
+                \App\Models\CollectivePayment::whereIn('invoice_id', $invoice->pluck('id'))->update(['tuk_id' => $tukId]);
+            }
         });
 
         $this->audit('koreksi.tuk_batch', null, "Ganti TUK batch {$batchId} → " . Tuk::find($tukId)?->name,
-            ['batch' => $batchId, 'tuk_id' => $sebelum, 'peserta' => $anggota->pluck('id')->all()],
+            ['batch' => $batchId, 'tuk_id' => $sebelum, 'peserta' => $anggota->pluck('id')->all(),
+             'jadwal' => $jadwal->pluck('id')->all(), 'invoice' => $invoice->pluck('id')->all()],
             ['tuk_id' => $tukId], $alasan);
+    }
+
+    /**
+     * Jadwal & invoice milik batch yang ikut pindah saat TUK batch diganti.
+     *
+     * @return array{0: \Illuminate\Support\Collection<int, Schedule>, 1: \Illuminate\Support\Collection<int, Invoice>}
+     */
+    private function ikutanTukBatch(string $batchId, $anggota): array
+    {
+        $jadwal = Schedule::whereIn('id', $anggota->pluck('schedule_id')->filter()->unique())->get();
+        $invoice = Invoice::whereJsonContains('batch_ids', $batchId)->get();
+
+        return [$jadwal, $invoice];
     }
 
     /** @param \Illuminate\Support\Collection<int, Asesmen> $anggota */

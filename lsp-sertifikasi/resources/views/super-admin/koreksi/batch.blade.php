@@ -92,8 +92,8 @@
                     <input type="hidden" name="aksi" value="tuk_batch">
                     <input type="hidden" name="batch_id" value="{{ $batchId }}">
                     <p class="small mb-2">
-                        Semua peserta batch ({{ $anggota->count() }}) dipindah ke TUK tujuan. Hanya bisa sebelum batch dijadwalkan
-                        dan sebelum ada invoice.
+                        Semua peserta batch ({{ $anggota->count() }}) dipindah ke TUK tujuan. Jadwal, invoice, dan angsuran
+                        batch ini ikut pindah. Jurnal dan hasil asesmen tidak berubah.
                     </p>
                     <label class="form-label small mb-1">TUK tujuan</label>
                     <select name="tuk_id" class="form-select form-select-sm mb-2" required>

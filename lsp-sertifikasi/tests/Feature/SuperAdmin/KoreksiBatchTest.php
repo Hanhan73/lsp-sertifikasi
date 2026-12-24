@@ -146,22 +146,55 @@ class KoreksiBatchTest extends TestCase
         $this->assertTrue(AuditLog::where('action', 'koreksi.tuk_batch')->exists());
     }
 
-    public function test_ganti_tuk_ditolak_bila_sudah_dijadwalkan_atau_ditagih(): void
+    private function invoice(array $batchIds, int $tukId): Invoice
+    {
+        return Invoice::create([
+            'invoice_number' => 'INV/' . uniqid(), 'sequence_number' => 1, 'invoice_year' => 2026, 'batch_ids' => $batchIds,
+            'tuk_id' => $tukId, 'issued_by' => $this->makeUserWithRole('bendahara')->id, 'issued_at' => now(),
+            'recipient_name' => 'TUK', 'items' => [], 'total_amount' => 1, 'status' => 'sent',
+        ]);
+    }
+
+    public function test_ganti_tuk_paksa_ikut_pindahkan_jadwal_dan_invoice(): void
+    {
+        [$batchId, $terdaftar, $lengkap, $tukLama] = $this->batch();
+        $tukBaru = $this->makeTuk();
+
+        $jadwal  = $this->makeScheduleFor($terdaftar->concat($lengkap));
+        $invoice = $this->invoice([$batchId], $tukLama->id);
+        $angsuran = \App\Models\CollectivePayment::create([
+            'invoice_id' => $invoice->id, 'batch_id' => $batchId, 'tuk_id' => $tukLama->id,
+            'installment_number' => 1, 'amount' => 1, 'due_date' => today(), 'status' => 'pending',
+        ]);
+
+        $this->actingAs($this->super())->postJson(route('super-admin.koreksi.pratinjau'), [
+            'aksi' => 'tuk_batch', 'batch_id' => $batchId, 'tuk_id' => $tukBaru->id,
+        ])->assertOk()->assertJson(['boleh' => true]);
+
+        $this->jalankan(['aksi' => 'tuk_batch', 'batch_id' => $batchId, 'tuk_id' => $tukBaru->id])
+            ->assertOk()->assertJson(['success' => true]);
+
+        $this->assertSame(5, Asesmen::where('collective_batch_id', $batchId)->where('tuk_id', $tukBaru->id)->count());
+        $this->assertSame(5, Asesmen::where('schedule_id', $jadwal->id)->where('status', 'scheduled')->count());
+        $this->assertSame($tukBaru->id, $jadwal->fresh()->tuk_id);
+        $this->assertSame($tukBaru->id, $invoice->fresh()->tuk_id);
+        $this->assertSame($tukBaru->id, $angsuran->fresh()->tuk_id);
+    }
+
+    public function test_ganti_tuk_ditolak_bila_jadwal_atau_invoice_gabungan(): void
     {
         [$batchId, $terdaftar, , $tukLama] = $this->batch();
         $tukBaru = $this->makeTuk();
 
-        $this->makeScheduleFor(collect([$terdaftar->first()]));
-        $this->jalankan(['aksi' => 'tuk_batch', 'batch_id' => $batchId, 'tuk_id' => $tukBaru->id])->assertStatus(422);
-
-        $terdaftar->first()->update(['schedule_id' => null, 'status' => 'registered']);
-        Invoice::create([
-            'invoice_number' => 'INV/X', 'sequence_number' => 1, 'invoice_year' => 2026, 'batch_ids' => [$batchId],
-            'tuk_id' => $tukLama->id, 'issued_by' => $this->makeUserWithRole('bendahara')->id, 'issued_at' => now(),
-            'recipient_name' => 'TUK', 'items' => [], 'total_amount' => 1, 'status' => 'draft',
-        ]);
+        $this->invoice([$batchId, 'BATCH-LAIN'], $tukLama->id);
         $this->jalankan(['aksi' => 'tuk_batch', 'batch_id' => $batchId, 'tuk_id' => $tukBaru->id])
-            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'invoice'));
+            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'batch lain'));
+        Invoice::query()->delete();
+
+        $orangLain = $this->makeBatch(1, false, 'registered', null, $tukLama)->first();
+        $this->makeScheduleFor(collect([$terdaftar->first(), $orangLain]));
+        $this->jalankan(['aksi' => 'tuk_batch', 'batch_id' => $batchId, 'tuk_id' => $tukBaru->id])
+            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'di luar batch'));
 
         $this->assertSame(5, Asesmen::where('collective_batch_id', $batchId)->where('tuk_id', $tukLama->id)->count());
     }

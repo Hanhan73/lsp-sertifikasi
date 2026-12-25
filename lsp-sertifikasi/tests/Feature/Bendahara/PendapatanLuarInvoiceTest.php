@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature\Bendahara;
+
+use App\Models\ChartOfAccount;
+use App\Models\Invoice;
+use App\Models\PendapatanLuar;
+use App\Models\User;
+use Database\Seeders\ChartOfAccountSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\MakesPraAsesmenFixtures;
+use Tests\TestCase;
+
+/** Invoice & kwitansi untuk pendapatan luar asesmen. */
+class PendapatanLuarInvoiceTest extends TestCase
+{
+    use RefreshDatabase, MakesPraAsesmenFixtures;
+
+    private User $bendahara;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(ChartOfAccountSeeder::class);
+        $this->bendahara = $this->makeUserWithRole('bendahara');
+        $this->actingAs($this->bendahara);
+    }
+
+    private function pendapatan(int $jumlah = 3000000): PendapatanLuar
+    {
+        Storage::fake('private');
+        Storage::disk('private')->put('pendapatan-luar/bukti.png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+
+        return PendapatanLuar::create([
+            'tanggal' => '2026-12-20', 'uraian' => 'Uji kompetensi SMK Harapan', 'jumlah' => $jumlah,
+            'coa_id' => ChartOfAccount::where('kode', '4-001')->value('id'),
+            'bukti_path' => 'pendapatan-luar/bukti.png', 'bukti_name' => 'bukti.png', 'created_by' => $this->bendahara->id,
+        ]);
+    }
+
+    private function data(array $timpa = []): array
+    {
+        return array_merge([
+            'invoice_nomor'   => 'PL-001/LSP-KAP/KU.00.01/XII/2026',
+            'invoice_tanggal' => '2026-12-18',
+            'penerima_nama'   => 'SMK Harapan Bangsa',
+            'penerima_alamat' => "Jl. Merdeka 1\nBandung",
+            'items'           => [
+                ['uraian' => 'Skema Administrasi', 'jumlah' => '5', 'harga_satuan' => '500.000'],
+                ['uraian' => 'Skema Sekretaris', 'jumlah' => '2', 'harga_satuan' => '250.000'],
+                ['uraian' => '', 'jumlah' => '', 'harga_satuan' => ''], // baris kosong diabaikan
+            ],
+            'kwitansi_keterangan' => 'Biaya uji kompetensi',
+        ], $timpa);
+    }
+
+    public function test_isi_data_lalu_unduh_invoice_dan_kwitansi(): void
+    {
+        $p = $this->pendapatan();
+
+        $this->get(route('bendahara.pendapatan-luar.invoice.edit', $p))->assertOk()
+            ->assertSee('Uji kompetensi SMK Harapan')->assertSee($p->saranNomorInvoice());
+        $this->get(route('bendahara.pendapatan-luar.invoice.pdf', $p))->assertNotFound();
+
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $p), $this->data())
+            ->assertRedirect(route('bendahara.pendapatan-luar.invoice.edit', $p))->assertSessionHasNoErrors();
+
+        $p->refresh();
+        $this->assertTrue($p->punyaInvoice());
+        $this->assertCount(2, $p->invoice_items);
+        $this->assertSame(['uraian' => 'Skema Administrasi', 'jumlah' => 5, 'harga_satuan' => 500000], $p->invoice_items[0]);
+
+        $invoice = $p->sebagaiInvoice();
+        $this->assertFalse($invoice->exists);
+        $this->assertSame(0, Invoice::count());
+        $this->assertSame(2500000, $invoice->items[0]['subtotal']);
+
+        foreach ([
+            route('bendahara.pendapatan-luar.invoice.pdf', $p),
+            route('bendahara.pendapatan-luar.invoice.pdf', [$p, 'preview' => 1]),
+            route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'berisi']),
+            route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'kosong']),
+            route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'berisi', 'lampiran' => 1]),
+        ] as $url) {
+            $r = $this->get($url)->assertOk();
+            $this->assertStringStartsWith('%PDF', $r->getContent(), $url);
+        }
+
+        $this->get(route('bendahara.pendapatan-luar.index'))->assertOk()
+            ->assertSee('PL-001/LSP-KAP/KU.00.01/XII/2026')->assertSee(route('bendahara.pendapatan-luar.invoice.edit', $p));
+        $this->get(route('bendahara.dokumen.index', ['tab' => 'pendapatan-luar']))->assertOk()
+            ->assertSee('SMK Harapan Bangsa')->assertSee(route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'berisi']));
+
+        // Rincian bisa diisi ulang.
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $p), $this->data([
+            'items' => [['uraian' => 'Skema Administrasi', 'jumlah' => '6', 'harga_satuan' => '500.000']],
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame(6, $p->fresh()->invoice_items[0]['jumlah']);
+        $this->assertCount(1, $p->fresh()->invoice_items);
+    }
+
+    public function test_total_rincian_harus_sama_dengan_jumlah_pendapatan(): void
+    {
+        $p = $this->pendapatan();
+
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $p), $this->data([
+            'items' => [['uraian' => 'Skema Administrasi', 'jumlah' => '5', 'harga_satuan' => '500.000']],
+        ]))->assertSessionHasErrors('items');
+        $this->assertNull($p->fresh()->invoice_nomor);
+
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $p), $this->data(['penerima_nama' => '']))
+            ->assertSessionHasErrors('penerima_nama');
+    }
+
+    public function test_nomor_tidak_boleh_bentrok(): void
+    {
+        $a = $this->pendapatan();
+        $b = $this->pendapatan();
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $a), $this->data())->assertSessionHasNoErrors();
+
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $b), $this->data())->assertSessionHasErrors('invoice_nomor');
+        // Menyimpan ulang nomor sendiri tetap boleh.
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $a), $this->data())->assertSessionHasNoErrors();
+
+        Invoice::create([
+            'invoice_number' => 'INV-KOLEKTIF-9', 'sequence_number' => 9, 'tuk_id' => $this->makeTuk($this->makeUserWithRole('tuk'))->id, 'invoice_year' => 2026, 'batch_ids' => [],
+            'issued_by' => $this->bendahara->id, 'issued_at' => now(), 'recipient_name' => 'X', 'items' => [],
+            'total_amount' => 1, 'status' => 'draft',
+        ]);
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $b), $this->data(['invoice_nomor' => 'INV-KOLEKTIF-9']))
+            ->assertSessionHasErrors('invoice_nomor');
+    }
+
+    public function test_hanya_bendahara(): void
+    {
+        $p = $this->pendapatan();
+        $this->actingAs($this->makeUserWithRole('asesi'));
+        $this->get(route('bendahara.pendapatan-luar.invoice.edit', $p))->assertForbidden();
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $p), $this->data())->assertForbidden();
+    }
+}

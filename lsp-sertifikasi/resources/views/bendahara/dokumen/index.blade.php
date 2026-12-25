@@ -42,7 +42,7 @@
             <div class="col-md-4">
                 <label class="form-label mb-1 small">Cari</label>
                 <input type="text" name="q" value="{{ $q }}" class="form-control form-control-sm"
-                       placeholder="{{ $tab === 'honor' ? 'Nomor kwitansi / nama asesor' : ($tab === 'individu' ? 'Nama asesi / TUK' : 'Nomor invoice / TUK / batch') }}">
+                       placeholder="{{ $tab === 'pendapatan-luar' ? 'Nomor invoice / penerima / uraian' : ($tab === 'honor' ? 'Nomor kwitansi / nama asesor' : ($tab === 'individu' ? 'Nama asesi / TUK' : 'Nomor invoice / TUK / batch')) }}">
             </div>
             <div class="col-auto">
                 <label class="form-label mb-1 small">Bulan</label>
@@ -167,6 +167,36 @@
                 </tr>
             @empty
                 <tr><td colspan="7" class="text-center text-muted py-4">Belum ada pembayaran individu.</td></tr>
+            @endforelse
+            </tbody>
+
+        @elseif($tab === 'pendapatan-luar')
+            <thead class="table-light">
+                <tr>{!! $urut('nomor', 'Nomor Invoice') !!}{!! $urut('tanggal', 'Tanggal') !!}{!! $urut('penerima', 'Penerima') !!}
+                    <th>Uraian</th>{!! $urut('jumlah', 'Jumlah', 'text-end') !!}<th class="text-end">Dokumen</th></tr>
+            </thead>
+            <tbody>
+            @forelse($rows as $pl)
+                <tr>
+                    <td class="fw-semibold">{{ $pl->invoice_nomor }}</td>
+                    <td>{{ $tgl($pl->invoice_tanggal) }}</td>
+                    <td>{{ $pl->penerima_nama ?? '-' }}</td>
+                    <td>{{ $pl->uraian }}</td>
+                    <td class="text-end">{{ $rp($pl->jumlah) }}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{{ route('bendahara.pendapatan-luar.invoice.pdf', $pl) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-file-earmark-pdf"></i> Invoice
+                        </a>
+                        <a href="{{ route('bendahara.pendapatan-luar.kwitansi.pdf', [$pl, 'versi' => 'berisi']) }}" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-receipt"></i> Kwitansi
+                        </a>
+                        <a href="{{ route('bendahara.pendapatan-luar.invoice.edit', $pl) }}" class="btn btn-sm btn-outline-secondary" title="Ubah data">
+                            <i class="bi bi-box-arrow-up-right"></i>
+                        </a>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="text-center text-muted py-4">Belum ada invoice pendapatan luar. Buat dari menu Pendapatan Luar.</td></tr>
             @endforelse
             </tbody>
 

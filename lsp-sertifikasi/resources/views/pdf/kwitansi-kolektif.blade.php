@@ -99,11 +99,14 @@ if ($collectivePayment) {
 } else {
     $nominal      = $invoice->total_amount;
     $angsuranInfo = '';
-    $tanggal      = $invoice->issued_at ?? now();
+    $tanggal      = $tanggalKwitansi ?? $invoice->issued_at ?? now();
 }
 
+// Lampiran bukti: angsuran kolektif, atau $buktiPath (relatif ke disk private) dari pemanggil lain.
+$buktiRel = $collectivePayment?->proof_path ?: ($buktiPath ?? null);
+
 $terbilang = ucwords(\App\Helpers\TerbilangHelper::convert((int) $nominal)) . ' Rupiah';
-$adaBukti  = $collectivePayment && $collectivePayment->proof_path;
+$adaBukti  = (bool) $buktiRel;
 @endphp
 
 {{-- HALAMAN 1 — Kwitansi --}}
@@ -194,8 +197,8 @@ $adaBukti  = $collectivePayment && $collectivePayment->proof_path;
 {{-- HALAMAN 2 — Bukti Transfer + TTD --}}
 @if($adaBukti)
 @php
-$proofPath = storage_path('app/private/' . $collectivePayment->proof_path);
-$proofExt  = strtolower(pathinfo($collectivePayment->proof_path, PATHINFO_EXTENSION));
+$proofPath = storage_path('app/private/' . $buktiRel);
+$proofExt  = strtolower(pathinfo($buktiRel, PATHINFO_EXTENSION));
 $isImage   = in_array($proofExt, ['jpg','jpeg','png']);
 $proofSrc  = null;
 if ($isImage && file_exists($proofPath)) {
@@ -226,7 +229,7 @@ if ($isImage && file_exists($proofPath)) {
 
             <td style="width:40%;text-align:center;vertical-align:bottom;">
                 <div style="font-size:11pt;margin-bottom:2px;">
-                    Jakarta, {{ ($collectivePayment->verified_at ?? now())->translatedFormat('d F Y') }}
+                    Jakarta, {{ ($collectivePayment ? ($collectivePayment->verified_at ?? now()) : $tanggal)->translatedFormat('d F Y') }}
                 </div>
                 <div style="font-size:11pt;">Penerima,</div>
  

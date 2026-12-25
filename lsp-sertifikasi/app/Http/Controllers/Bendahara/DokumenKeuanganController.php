@@ -9,6 +9,7 @@ use App\Models\CollectivePayment;
 use App\Models\HonorPayment;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PendapatanLuar;
 use App\Models\Tuk;
 use Illuminate\Http\Request;
 
@@ -23,6 +24,7 @@ class DokumenKeuanganController extends Controller
         'kwitansi-kolektif' => 'Kwitansi Angsuran Kolektif',
         'individu'          => 'Invoice & Kwitansi Individu',
         'honor'             => 'Kwitansi Honor Asesor',
+        'pendapatan-luar'   => 'Pendapatan Luar',
     ];
 
     /** Kolom yang boleh diurutkan per tab (kunci URL → kolom/subquery). Kunci pertama = urutan bawaan. */
@@ -56,6 +58,12 @@ class DokumenKeuanganController extends Controller
                 'total'   => 'total',
                 'status'  => 'status',
             ],
+            'pendapatan-luar' => [
+                'tanggal'  => 'invoice_tanggal',
+                'nomor'    => 'invoice_nomor',
+                'penerima' => 'penerima_nama',
+                'jumlah'   => 'jumlah',
+            ],
         };
     }
 
@@ -75,6 +83,7 @@ class DokumenKeuanganController extends Controller
             'kwitansi-kolektif' => [$this->kwitansiKolektif($q), 'verified_at'],
             'individu'          => [$this->individu($q), 'created_at'],
             'honor'             => [$this->honor($q), 'tanggal_kwitansi'],
+            'pendapatan-luar'   => [$this->pendapatanLuar($q), 'invoice_tanggal'],
         };
 
         $rows = $query
@@ -89,6 +98,7 @@ class DokumenKeuanganController extends Controller
             'kwitansi-kolektif' => CollectivePayment::where('status', 'verified')->count(),
             'individu'          => Payment::whereHas('asesmen', fn ($a) => $a->bukanDummy())->count(),
             'honor'             => HonorPayment::count(),
+            'pendapatan-luar'   => PendapatanLuar::whereNotNull('invoice_nomor')->count(),
         ];
 
         return view('bendahara.dokumen.index', [
@@ -136,5 +146,15 @@ class DokumenKeuanganController extends Controller
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x
                 ->where('nomor_kwitansi', 'like', "%{$q}%")
                 ->orWhereHas('asesor', fn ($s) => $s->where('nama', 'like', "%{$q}%"))));
+    }
+
+    /** Hanya pendapatan luar yang sudah diisi data invoice-nya. */
+    private function pendapatanLuar(string $q)
+    {
+        return PendapatanLuar::whereNotNull('invoice_nomor')
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x
+                ->where('invoice_nomor', 'like', "%{$q}%")
+                ->orWhere('penerima_nama', 'like', "%{$q}%")
+                ->orWhere('uraian', 'like', "%{$q}%")));
     }
 }

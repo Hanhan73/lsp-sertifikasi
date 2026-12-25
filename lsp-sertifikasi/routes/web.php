@@ -1355,6 +1355,10 @@ Route::middleware(['auth', 'role:bendahara'])->prefix('bendahara')->name('bendah
         Route::put('/{pendapatanLuar}',     [PendapatanLuarController::class, 'update'])->name('update');
         Route::delete('/{pendapatanLuar}',  [PendapatanLuarController::class, 'destroy'])->name('destroy');
         Route::get('/{pendapatanLuar}/bukti', [PendapatanLuarController::class, 'downloadBukti'])->name('bukti');
+        Route::get('/{pendapatanLuar}/invoice',  [\App\Http\Controllers\Bendahara\PendapatanLuarInvoiceController::class, 'edit'])->name('invoice.edit');
+        Route::put('/{pendapatanLuar}/invoice',  [\App\Http\Controllers\Bendahara\PendapatanLuarInvoiceController::class, 'update'])->name('invoice.update');
+        Route::get('/{pendapatanLuar}/invoice/pdf', [\App\Http\Controllers\Bendahara\PendapatanLuarInvoiceController::class, 'invoicePdf'])->name('invoice.pdf');
+        Route::get('/{pendapatanLuar}/kwitansi', [\App\Http\Controllers\Bendahara\PendapatanLuarInvoiceController::class, 'kwitansiPdf'])->name('kwitansi.pdf');
     });
 
     Route::prefix('piutang-lainnya')->name('other-receivables.')->group(function () {

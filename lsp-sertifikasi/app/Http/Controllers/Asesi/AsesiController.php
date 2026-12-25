@@ -197,8 +197,9 @@ public function storeData(Request $request)
         if (!$asesmen->is_collective) {
             $updateData['preferred_date'] = $validated['preferred_date'];
             $updateData['training_flag']  = $validated['training_flag'];
-            $updateData['tuk_id']         = $validated['tuk_id'];
-            $updateData['skema_id']       = $validated['skema_id'];
+            // Skema/TUK yang sudah tersimpan terkunci; nilai dari form diabaikan.
+            $updateData['tuk_id']         = $asesmen->tuk_id ?: $validated['tuk_id'];
+            $updateData['skema_id']       = $asesmen->skema_id ?: $validated['skema_id'];
         }
  
         $asesmen->update($updateData);

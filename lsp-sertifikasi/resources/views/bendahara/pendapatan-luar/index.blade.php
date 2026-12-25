@@ -198,6 +198,9 @@
                                     @if($item->catatan)
                                     <div class="text-muted" style="font-size:.75rem;">{{ Str::limit($item->catatan, 60) }}</div>
                                     @endif
+                                    @if($item->punyaInvoice())
+                                    <div class="text-success" style="font-size:.72rem;"><i class="bi bi-receipt me-1"></i>{{ $item->invoice_nomor }} · {{ $item->penerima_nama }}</div>
+                                    @endif
                                 </td>
                                 <td class="text-nowrap">
                                     <span class="font-monospace text-muted">{{ $item->coa->kode }}</span><br>
@@ -221,6 +224,13 @@
                                        target="_blank" class="btn btn-xs btn-outline-secondary"
                                        style="font-size:.75rem;padding:2px 7px;" title="Lihat bukti">
                                         <i class="bi bi-paperclip"></i>
+                                    </a>
+                                    {{-- Invoice & kwitansi --}}
+                                    <a href="{{ route('bendahara.pendapatan-luar.invoice.edit', $item) }}"
+                                       class="btn btn-xs {{ $item->punyaInvoice() ? 'btn-success' : 'btn-outline-success' }}"
+                                       style="font-size:.75rem;padding:2px 7px;"
+                                       title="{{ $item->punyaInvoice() ? 'Invoice & kwitansi: '.$item->invoice_nomor : 'Buat invoice & kwitansi' }}">
+                                        <i class="bi bi-receipt"></i>
                                     </a>
                                     {{-- Edit --}}
                                     <button type="button" class="btn btn-xs btn-outline-primary"

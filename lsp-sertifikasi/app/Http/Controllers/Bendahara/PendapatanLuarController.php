@@ -47,10 +47,8 @@ class PendapatanLuarController extends Controller
             ->get();
 
         // Tahun tersedia untuk filter
-        $tahunList = PendapatanLuar::selectRaw('YEAR(tanggal) as tahun')
-            ->distinct()
-            ->orderByDesc('tahun')
-            ->pluck('tahun');
+        $tahunList = PendapatanLuar::query()->pluck('tanggal')
+            ->map(fn ($t) => $t->year)->unique()->sortDesc()->values();
 
         $rowData = $pendapatans->keyBy('id')->map(function ($i) {
             return [

@@ -26,7 +26,7 @@
 <div class="row g-3 mb-4">
     @foreach(array_filter($jenisList, fn ($j) => $j['grup'] === $grup) as $key => $item)
     <div class="col-6 col-md-4 {{ $grup === 'direktori' ? 'col-xl' : 'col-xl-3' }}">
-        <a href="{{ route('manajer-mutu.dokumen.index', $key) }}" class="text-decoration-none text-reset">
+        <a href="{{ \App\Models\DokumenManajerMutu::urlJenis($key) }}" class="text-decoration-none text-reset">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body d-flex align-items-center gap-3 p-3">
                     <div class="rounded-3 d-none d-sm-flex align-items-center justify-content-center flex-shrink-0"

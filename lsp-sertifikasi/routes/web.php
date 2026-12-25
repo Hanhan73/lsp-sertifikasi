@@ -1222,8 +1222,29 @@ Route::middleware(['auth', 'role:manajer_mutu'])
         });
 
         // Direktori: Dokumen, MUK, TUK, Skema, Pedoman — satu controller, dibedakan {jenis}.
+        // MUK: Tahun → Skema → Folder → File (harus sebelum wildcard {jenis}).
+        Route::prefix('muk')->name('muk.')->controller(\App\Http\Controllers\ManajerMutu\MukController::class)->group(function () {
+            Route::get('/',                        'index')->name('index');
+            Route::post('/tahun',                  'tahunStore')->name('tahun.store');
+            Route::put('/tahun/{tahun}',           'tahunUpdate')->name('tahun.update')->whereNumber('tahun');
+            Route::delete('/tahun/{tahun}',        'tahunDestroy')->name('tahun.destroy')->whereNumber('tahun');
+            Route::post('/tahun/{tahun}/skema',    'skemaStore')->name('skema.store')->whereNumber('tahun');
+            Route::put('/skema/{skema}',           'skemaUpdate')->name('skema.update')->whereNumber('skema');
+            Route::delete('/skema/{skema}',        'skemaDestroy')->name('skema.destroy')->whereNumber('skema');
+            Route::post('/skema/{skema}/folder',   'folderStore')->name('folder.store')->whereNumber('skema');
+            Route::put('/folder/{folder}',         'folderUpdate')->name('folder.update')->whereNumber('folder');
+            Route::delete('/folder/{folder}',      'folderDestroy')->name('folder.destroy')->whereNumber('folder');
+            Route::post('/folder/{folder}/file',   'fileStore')->name('file.store')->whereNumber('folder');
+            Route::put('/file/{dokumen}',          'fileUpdate')->name('file.update')->whereNumber('dokumen');
+            Route::delete('/file/{dokumen}',       'fileDestroy')->name('file.destroy')->whereNumber('dokumen');
+            Route::post('/impor/cek',              'imporCek')->name('impor.cek');
+            Route::post('/impor/proses',           'imporProses')->name('impor.proses');
+            Route::post('/impor/batal',            'imporBatal')->name('impor.batal');
+        });
+
+        // Kelola dokumen: semua jenis kecuali yang punya halaman sendiri (MUK).
         Route::prefix('{jenis}')
-            ->whereIn('jenis', array_keys(DokumenManajerMutu::JENIS))
+            ->whereIn('jenis', DokumenManajerMutu::jenisUmum())
             ->name('dokumen.')
             ->group(function () {
                 Route::get('/',                   [ManajerMutuDokumenController::class, 'index'])->name('index');
@@ -1231,6 +1252,13 @@ Route::middleware(['auth', 'role:manajer_mutu'])
                 Route::put('/{dokumen}',          [ManajerMutuDokumenController::class, 'update'])->name('update')->whereNumber('dokumen');
                 Route::delete('/{dokumen}',       [ManajerMutuDokumenController::class, 'destroy'])->name('destroy')->whereNumber('dokumen');
                 Route::patch('/{dokumen}/status', [ManajerMutuDokumenController::class, 'updateStatus'])->name('status')->whereNumber('dokumen');
+            });
+
+        // Preview & download: semua jenis, termasuk MUK.
+        Route::prefix('{jenis}')
+            ->whereIn('jenis', array_keys(DokumenManajerMutu::JENIS))
+            ->name('dokumen.')
+            ->group(function () {
                 Route::get('/{dokumen}/preview',  [ManajerMutuDokumenController::class, 'preview'])->name('preview')->whereNumber('dokumen');
                 Route::get('/{dokumen}/download', [ManajerMutuDokumenController::class, 'download'])->name('download')->whereNumber('dokumen');
             });

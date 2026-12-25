@@ -15,7 +15,7 @@
             File untuk dokumen <strong>{{ $dokumen->nama_dokumen }}</strong> tidak ada di penyimpanan server.
         </p>
         <p class="text-muted small mb-4">Silakan edit dokumen ini dan unggah ulang filenya.</p>
-        <a href="{{ route('manajer-mutu.dokumen.index', $dokumen->jenis) }}" target="_top" class="btn btn-primary btn-sm">
+        <a href="{{ \App\Models\DokumenManajerMutu::urlJenis($dokumen->jenis) }}" target="_top" class="btn btn-primary btn-sm">
             <i class="bi bi-arrow-left me-1"></i>Kembali ke daftar dokumen
         </a>
     </div>

@@ -41,14 +41,7 @@ class DokumenManajerMutuTest extends TestCase
             'tanggal_dokumen' => '2026-12-24',
             'file'            => $this->pdf(),
         ] + ($info['punya_kategori'] ? ['kategori_id' => $this->kategori->id] : [])
-          + ($info['punya_status'] ? ['status' => 'berlaku'] : [])
-          + ($info['punya_skema'] ? ['skema_id' => $this->skemaMuk()->id] : []);
-    }
-
-    /** Skema untuk MUK; dibuat hanya bila dibutuhkan (test lain memeriksa tabel skemas kosong). */
-    private function skemaMuk(string $nama = 'Skema MUK Default'): Skema
-    {
-        return Skema::firstOrCreate(['name' => $nama], ['code' => 'SK-' . substr(md5($nama), 0, 8), 'jenis_skema' => 'okupasi', 'fee' => 0, 'is_active' => true]);
+          + ($info['punya_status'] ? ['status' => 'berlaku'] : []);
     }
 
     private function tambah(string $jenis = 'dokumen', array $ubah = []): DokumenManajerMutu
@@ -89,9 +82,10 @@ class DokumenManajerMutuTest extends TestCase
     public function test_semua_halaman_terbuka_dan_jenis_lama_404(): void
     {
         $this->actingAs($this->mutu);
-        foreach (array_keys(DokumenManajerMutu::JENIS) as $jenis) {
+        foreach (DokumenManajerMutu::jenisUmum() as $jenis) {
             $this->get(route('manajer-mutu.dokumen.index', $jenis))->assertOk()->assertSee('Belum ada dokumen');
         }
+        $this->get(route('manajer-mutu.muk.index'))->assertOk()->assertSee('Belum ada MUK');
         $this->get(route('manajer-mutu.audit-mutu'))->assertOk()->assertSee('Fitur Audit Mutu Internal sedang disiapkan');
         $this->get(route('manajer-mutu.kategori.index'))->assertOk()->assertSee('Master Kategori');
         $this->get(route('manajer-mutu.surveilans.index'))->assertOk()->assertSee('Rekap Surveillance Asesi');
@@ -103,10 +97,10 @@ class DokumenManajerMutuTest extends TestCase
         }
     }
 
-    /** Kelima direktori: tambah, preview, download, edit (dengan & tanpa ganti file), hapus. */
+    /** Semua direktori umum (MUK punya halaman sendiri): tambah, preview, download, edit, hapus. */
     public function test_crud_kelima_direktori(): void
     {
-        foreach (array_keys(DokumenManajerMutu::JENIS) as $jenis) {
+        foreach (DokumenManajerMutu::jenisUmum() as $jenis) {
             $dok = $this->tambah($jenis, ['nama_dokumen' => "Dok {$jenis}"]);
             $this->assertSame($jenis, $dok->jenis);
             $this->assertSame('prosedur.pdf', $dok->file_name);
@@ -154,7 +148,7 @@ class DokumenManajerMutuTest extends TestCase
 
     public function test_status_default_berlaku_dan_jenis_tanpa_status_tidak_menyimpan_status(): void
     {
-        foreach (['muk', 'skema', 'pedoman'] as $jenis) {
+        foreach (['skema', 'pedoman', 'dokumen-mutu'] as $jenis) {
             $data = $this->dataDasar($jenis);
             unset($data['status']);
             $this->actingAs($this->mutu)->post(route('manajer-mutu.dokumen.store', $jenis), $data)

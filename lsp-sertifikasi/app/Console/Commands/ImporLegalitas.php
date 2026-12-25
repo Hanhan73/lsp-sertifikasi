@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\DokumenManajerMutu;
 use App\Models\KategoriDokumenMutu;
-use App\Models\Skema;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -15,8 +14,9 @@ use Illuminate\Support\Str;
  *
  *   php artisan smm:impor-legalitas "storage/app/impor/Legalitas LSP KAP - Impor" --coba   → hanya cek, tidak menyimpan
  *   php artisan smm:impor-legalitas "storage/app/impor/Legalitas LSP KAP - Impor"          → impor
- *   ... --skema=3   → skema untuk dokumen MUK (kalau nama skema tidak bisa ditebak otomatis)
  *   ... --jenis=dokumen   → hanya jenis tertentu (bisa dipisah koma: dokumen,tuk)
+ *
+ * Entri MUK di daftar dilewati: MUK sekarang disusun per tahun/skema/folder dan diunggah lewat menu MUK.
  *
  * Aman dijalankan ulang: dokumen dengan jenis + nama yang sama dilewati. Tidak ada migrasi,
  * tidak ada data yang dihapus atau diubah.
@@ -25,7 +25,6 @@ class ImporLegalitas extends Command
 {
     protected $signature = 'smm:impor-legalitas
                             {folder : Folder berisi PDF hasil rename (relatif ke folder aplikasi atau path lengkap)}
-                            {--skema= : ID skema untuk dokumen MUK}
                             {--jenis= : Hanya jenis ini, pisahkan dengan koma (mis. dokumen)}
                             {--coba : Hanya menampilkan apa yang akan diimpor}';
 
@@ -41,22 +40,19 @@ class ImporLegalitas extends Command
             return self::FAILURE;
         }
 
-        $daftar = require database_path('data/legalitas-lsp-kap.php');
+        $daftar = array_values(array_filter(
+            require database_path('data/legalitas-lsp-kap.php'),
+            fn ($d) => $d['jenis'] !== 'muk',
+        ));
         if ($jenis = $this->option('jenis')) {
             $pilih = array_map('trim', explode(',', (string) $jenis));
-            if ($salah = array_diff($pilih, array_keys(DokumenManajerMutu::JENIS))) {
-                $this->error('Jenis tidak dikenal: ' . implode(', ', $salah) . '. Pilihan: ' . implode(', ', array_keys(DokumenManajerMutu::JENIS)));
+            if ($salah = array_diff($pilih, DokumenManajerMutu::jenisUmum())) {
+                $this->error('Jenis tidak dikenal: ' . implode(', ', $salah) . '. Pilihan: ' . implode(', ', DokumenManajerMutu::jenisUmum()));
                 return self::FAILURE;
             }
             $daftar = array_values(array_filter($daftar, fn ($d) => in_array($d['jenis'], $pilih, true)));
         }
         $coba   = (bool) $this->option('coba');
-
-        $butuhSkema = collect($daftar)->contains(fn ($d) => $d['jenis'] === 'muk');
-        $skema      = $butuhSkema ? $this->skemaMuk() : null;
-        if ($butuhSkema && $skema === false) {
-            return self::FAILURE;
-        }
 
         $hitung = ['baru' => 0, 'ada' => 0, 'gagal' => 0];
         $baris  = [];
@@ -67,7 +63,7 @@ class ImporLegalitas extends Command
             if (! is_file($path) && is_file($asli = $folder . DIRECTORY_SEPARATOR . $d['asli'])) {
                 $path = $asli;
             }
-            $status = $this->impor($d, $path, $skema, $coba);
+            $status = $this->impor($d, $path, $coba);
             $hitung[$status[0]]++;
             $baris[] = [$status[1], DokumenManajerMutu::JENIS[$d['jenis']]['label'] ?? $d['jenis'], $d['kategori'] ?? '-', $d['tanggal'], Str::limit($d['nama'], 70)];
         }
@@ -83,7 +79,7 @@ class ImporLegalitas extends Command
     }
 
     /** @return array{0: string, 1: string} [kunci hitungan, label status] */
-    private function impor(array $d, string $path, ?Skema $skema, bool $coba): array
+    private function impor(array $d, string $path, bool $coba): array
     {
         if (! isset(DokumenManajerMutu::JENIS[$d['jenis']])) {
             return ['gagal', 'jenis tidak dikenal'];
@@ -127,7 +123,6 @@ class ImporLegalitas extends Command
                 'status'          => $info['punya_status'] ? DokumenManajerMutu::STATUS_BERLAKU : null,
                 'nama_dokumen'    => $d['nama'],
                 'kategori_id'     => $kategoriId,
-                'skema_id'        => $info['punya_skema'] ? $skema?->id : null,
                 'tanggal_dokumen' => $d['tanggal'],
                 'file_path'       => $disimpan,
                 'file_name'       => $d['file'],
@@ -148,33 +143,6 @@ class ImporLegalitas extends Command
     {
         return KategoriDokumenMutu::whereRaw('LOWER(nama) = ?', [mb_strtolower($nama)])->first()
             ?? KategoriDokumenMutu::create(['nama' => $nama]);
-    }
-
-    /**
-     * Skema untuk dokumen MUK: dari --skema, atau satu-satunya skema bernama
-     * "... Administrasi Perkantoran". false = tidak bisa ditentukan (pesan sudah ditampilkan).
-     */
-    private function skemaMuk(): Skema|false
-    {
-        if ($id = $this->option('skema')) {
-            $skema = Skema::find($id);
-            if (! $skema) {
-                $this->error("Skema dengan ID {$id} tidak ditemukan.");
-                return false;
-            }
-            $this->line("Dokumen MUK masuk ke skema: {$skema->name}");
-            return $skema;
-        }
-
-        $cocok = Skema::where('name', 'like', '%Administrasi Perkantoran%')->get();
-        if ($cocok->count() === 1) {
-            $this->line("Dokumen MUK masuk ke skema: {$cocok->first()->name}");
-            return $cocok->first();
-        }
-
-        $this->error('Skema untuk dokumen MUK tidak bisa ditentukan otomatis. Jalankan lagi dengan --skema=ID:');
-        $this->table(['ID', 'Kode', 'Nama skema'], Skema::orderBy('id')->get(['id', 'code', 'name'])->toArray());
-        return false;
     }
 
     private function folder(string $folder): ?string

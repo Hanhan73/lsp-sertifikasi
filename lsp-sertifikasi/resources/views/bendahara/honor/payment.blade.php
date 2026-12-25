@@ -46,7 +46,10 @@
                         <i class="bi bi-x-lg"></i>
                     </button>
                 </div>
-                <span class="badge bg-{{ $honor->status_badge }} ms-auto">{{ $honor->status_label }}</span>
+                @if($honor->is_historis)
+                <span class="badge bg-secondary-subtle text-secondary border ms-auto me-1" title="Dibayar sebelum memakai sistem">Sebelum sistem</span>
+                @endif
+                <span class="badge bg-{{ $honor->status_badge }} {{ $honor->is_historis ? '' : 'ms-auto' }}">{{ $honor->status_label }}</span>
             </div>
             <div class="card-body">
                 <div class="row g-3 mb-3">
@@ -80,17 +83,19 @@
                         @foreach($honor->details as $i => $detail)
                         @php
                             $sch        = $detail->schedule;
-                            $asesmens   = $sch->asesmens ?? collect();
+                            $asesmens   = $sch?->asesmens ?? collect();
                             $batches    = $asesmens->where('is_collective', true)
                                             ->pluck('collective_batch_id')->filter()->unique()->values();
                             $adaMandiri = $asesmens->where('is_collective', false)->isNotEmpty();
                         @endphp
                         <tr>
                             <td class="text-muted small">{{ $i+1 }}</td>
-                            <td class="small fw-semibold">{{ $sch->skema->name }}</td>
-                            <td class="small">{{ $sch->tuk->name ?? '-' }}</td>
+                            <td class="small fw-semibold">{{ $detail->skema_label }}</td>
+                            <td class="small">{{ $detail->tuk_label }}</td>
                             <td class="small">
-                                @if($sch->location_type === 'online')
+                                @if(!$sch)
+                                    <span class="text-muted">-</span>
+                                @elseif($sch->location_type === 'online')
                                     <span class="badge bg-info-subtle text-info border border-info-subtle">Online</span>
                                     @if($sch->meeting_link)
                                     <br><a href="{{ $sch->meeting_link }}" target="_blank" class="small">Link Meeting</a>
@@ -100,8 +105,8 @@
                                 @endif
                             </td>
                             <td class="small">
-                                {{ optional($sch->assessment_date)->translatedFormat('d M Y') }}
-                                @if($sch->beritaAcara)
+                                {{ optional($detail->tanggal_label)->translatedFormat('d M Y') }}
+                                @if($sch?->beritaAcara)
                                 <div class="text-success" style="font-size:.7rem;" title="Waktu asesor menyelesaikan penilaian (berita acara disimpan)">
                                     <i class="bi bi-clipboard-check"></i>
                                     Selesai: {{ $sch->beritaAcara->created_at?->translatedFormat('d M Y, H:i') ?? '-' }}
@@ -207,10 +212,10 @@
                                 $oldNominal = preg_replace('/\D/', '', (string) old("uang_harian_per_hari.{$sid}", ''));
                             @endphp
                             <div class="border-bottom pb-2 mb-2">
-                                <div class="small fw-semibold">{{ $detail->schedule->skema->name ?? '-' }}</div>
+                                <div class="small fw-semibold">{{ $detail->skema_label }}</div>
                                 <div class="text-muted" style="font-size:.75rem;">
-                                    {{ $detail->schedule->tuk->name ?? '-' }} &bull;
-                                    {{ optional($detail->schedule->assessment_date)->translatedFormat('d M Y') }} &bull;
+                                    {{ $detail->tuk_label }} &bull;
+                                    {{ optional($detail->tanggal_label)->translatedFormat('d M Y') }} &bull;
                                     Honor Rp {{ number_format($detail->subtotal, 0, ',', '.') }}
                                 </div>
                                 @include('bendahara.honor._uang-harian-input', [
@@ -258,7 +263,12 @@
                             <i class="bi bi-arrow-counterclockwise me-1"></i>Reset & Edit Honor
                         </button>
                         @endif
-                        @if(!$honor->isDikonfirmasi())
+                        @if($honor->is_historis)
+                        <a href="{{ route('bendahara.honor.historis.edit', $honor) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-pencil me-1"></i>Ubah Rincian
+                        </a>
+                        @endif
+                        @if(!$honor->isDikonfirmasi() || $honor->is_historis)
                         <button type="button" class="btn btn-sm btn-danger"
                                 onclick="confirmDeleteHonor({{ $honor->id }})">
                             <i class="bi bi-trash me-1"></i>Hapus Kwitansi
@@ -389,6 +399,22 @@
 
                 @elseif($honor->isDikonfirmasi())
                 {{-- Sudah dikonfirmasi --}}
+                @if($honor->is_historis)
+                <div class="alert alert-success py-2 small mb-3">
+                    <i class="bi bi-check-circle-fill me-1"></i>
+                    Honor dibayar sebelum memakai sistem — dicatat bendahara langsung sebagai dikonfirmasi.
+                </div>
+                <div class="mb-3">
+                    <div class="text-muted small">Dibayar pada</div>
+                    <div>{{ optional($honor->dibayar_at)->translatedFormat('d F Y') }}</div>
+                </div>
+                @if($honor->catatan)
+                <div class="mb-3">
+                    <div class="text-muted small">Catatan</div>
+                    <div class="small">{{ $honor->catatan }}</div>
+                </div>
+                @endif
+                @else
                 <div class="alert alert-success py-2 small mb-3">
                     <i class="bi bi-check-circle-fill me-1"></i>
                     Asesor sudah konfirmasi penerimaan honor.
@@ -397,6 +423,7 @@
                     <div class="text-muted small">Dikonfirmasi pada</div>
                     <div>{{ optional($honor->dikonfirmasi_at)->translatedFormat('d F Y, H:i') }}</div>
                 </div>
+                @endif
 
                 @include('bendahara.honor._bukti-preview', ['honor' => $honor])
 

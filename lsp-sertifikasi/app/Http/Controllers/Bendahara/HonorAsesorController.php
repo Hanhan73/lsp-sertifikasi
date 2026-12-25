@@ -532,7 +532,8 @@ class HonorAsesorController extends Controller
      */
     public function destroy(HonorPayment $honor)
     {
-        if ($honor->isDikonfirmasi()) {
+        // Honor historis (sebelum sistem) dicatat bendahara sendiri → boleh dihapus walau dikonfirmasi
+        if ($honor->isDikonfirmasi() && !$honor->is_historis) {
             return response()->json([
                 'success' => false,
                 'message' => 'Kwitansi yang sudah dikonfirmasi asesor tidak dapat dihapus dari sini.',
@@ -576,6 +577,16 @@ class HonorAsesorController extends Controller
 
             \App\Models\JournalEntryLine::whereIn('journal_entry_id', $entryIds)->delete();
             \App\Models\JournalEntry::whereIn('id', $entryIds)->delete();
+
+            if ($honor->is_historis) {
+                // Gagal mencatat audit → penghapusan dibatalkan
+                \App\Services\AuditLogger::logWajib('honor.historis.hapus', $honor,
+                    "Hapus honor sebelum sistem {$honor->nomor_kwitansi}", [
+                        'asesor_id' => $honor->asesor_id,
+                        'total'     => (float) $honor->total,
+                        'rincian'   => $honor->details()->get()->toArray(),
+                    ]);
+            }
 
             $honor->details()->delete();
             $honor->delete();

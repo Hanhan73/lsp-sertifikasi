@@ -198,13 +198,14 @@
     $rows = [];
     foreach ($honor->details as $detail) {
         $schedule    = $detail->schedule;
-        $tgl         = optional($schedule->assessment_date)->translatedFormat('d F Y') ?? '-';
-        $skema       = $schedule->skema->name ?? '-';
+        $tgl         = optional($detail->tanggal_label)->translatedFormat('d F Y') ?? '-';
+        $skema       = $detail->skema_label;
         $sub         = $detail->jumlah_asesi * $detail->honor_per_asesi + (int) $detail->uang_harian;
-        $batchId     = $schedule->asesmens->first()?->collective_batch_id ?? '';
-        $namaSekolah = '-';
+        $batchId     = $schedule?->asesmens->first()?->collective_batch_id ?? '';
+        // Honor historis: TUK isian bendahara dipakai sebagai lokasi
+        $namaSekolah = $detail->tuk_nama ?: '-';
 
-        if ($batchId) {
+        if ($batchId && !$detail->tuk_nama) {
             $parts = explode('-', $batchId);
             if (count($parts) > 2) {
                 $filtered    = array_filter(

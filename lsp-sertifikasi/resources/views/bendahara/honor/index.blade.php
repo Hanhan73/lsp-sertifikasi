@@ -110,6 +110,12 @@
 
 </div>
 
+<div class="d-flex justify-content-end mb-2">
+    <a href="{{ route('bendahara.honor.historis.create') }}" class="btn btn-sm btn-outline-success">
+        <i class="bi bi-clock-history me-1"></i>Catat Honor Sebelum Sistem
+    </a>
+</div>
+
 {{-- ── TABS ─────────────────────────────────────────────────────────────── --}}
 <ul class="nav nav-tabs mb-0" id="honorTab" role="tablist">
     <li class="nav-item">

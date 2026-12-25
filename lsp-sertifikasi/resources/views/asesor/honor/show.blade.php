@@ -59,10 +59,10 @@
                             @foreach($honor->details as $i => $detail)
                             <tr>
                                 <td class="text-muted small">{{ $i+1 }}</td>
-                                <td class="small fw-semibold">{{ $detail->schedule->skema->name }}</td>
+                                <td class="small fw-semibold">{{ $detail->skema_label }}</td>
                                 <td class="small">
-                                    {{ $detail->schedule->tuk->name ?? '-' }}<br>
-                                    <span class="text-muted">{{ optional($detail->schedule->assessment_date)->translatedFormat('d M Y') }}</span>
+                                    {{ $detail->tuk_label }}<br>
+                                    <span class="text-muted">{{ optional($detail->tanggal_label)->translatedFormat('d M Y') }}</span>
                                 </td>
                                 <td class="text-center small">{{ $detail->jumlah_asesi }}</td>
                                 <td class="text-end small fw-semibold">Rp {{ number_format($detail->subtotal, 0, ',', '.') }}</td>

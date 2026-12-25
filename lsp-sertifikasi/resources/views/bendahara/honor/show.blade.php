@@ -272,8 +272,12 @@
     {{-- Kanan: Riwayat --}}
     <div class="col-lg-5">
         <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white fw-semibold">
+            <div class="card-header bg-white fw-semibold d-flex align-items-center">
                 <i class="bi bi-clock-history me-1 text-secondary"></i>Riwayat Honor
+                <a href="{{ route('bendahara.honor.historis.create', ['asesor' => $asesor->id]) }}"
+                   class="btn btn-sm btn-outline-success ms-auto" style="font-size:.75rem;">
+                    <i class="bi bi-plus-lg me-1"></i>Honor Sebelum Sistem
+                </a>
             </div>
             <div class="card-body p-0">
                 @if($riwayat->isEmpty())
@@ -285,7 +289,9 @@
                         class="list-group-item list-group-item-action px-3 py-3">
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
-                                <div class="fw-semibold small">{{ $honor->nomor_kwitansi }}</div>
+                                <div class="fw-semibold small">{{ $honor->nomor_kwitansi }}
+                                    @if($honor->is_historis)<span class="badge bg-secondary-subtle text-secondary border ms-1" style="font-size:.65rem;">Sebelum sistem</span>@endif
+                                </div>
                                 <div class="text-muted" style="font-size:.78rem;">
                                     {{ $honor->details->count() }} jadwal &bull;
                                     Rp {{ number_format($honor->total, 0, ',', '.') }}

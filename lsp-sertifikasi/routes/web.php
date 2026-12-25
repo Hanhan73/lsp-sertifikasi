@@ -1280,7 +1280,12 @@ Route::middleware(['auth', 'role:bendahara'])->prefix('bendahara')->name('bendah
     // ── Honor Asesor ──────────────────────────────────────────────────────
     Route::prefix('honor')->name('honor.')->group(function () {
         Route::get('/',                               [HonorAsesorController::class, 'index'])->name('index');
-        Route::get('/{asesor}',                       [HonorAsesorController::class, 'show'])->name('show');
+        // Honor yang sudah dibayar sebelum sistem — langsung dikonfirmasi
+        Route::get('/historis/baru',          [\App\Http\Controllers\Bendahara\HonorHistorisController::class, 'create'])->name('historis.create');
+        Route::post('/historis',              [\App\Http\Controllers\Bendahara\HonorHistorisController::class, 'store'])->name('historis.store');
+        Route::get('/historis/{honor}/edit',  [\App\Http\Controllers\Bendahara\HonorHistorisController::class, 'edit'])->name('historis.edit');
+        Route::put('/historis/{honor}',       [\App\Http\Controllers\Bendahara\HonorHistorisController::class, 'update'])->name('historis.update');
+        Route::get('/{asesor}',                     [HonorAsesorController::class, 'show'])->name('show');
         Route::post('/{asesor}/store',                [HonorAsesorController::class, 'store'])->name('store');
         Route::get('/payment/{honor}',                [HonorAsesorController::class, 'showPayment'])->name('payment.show');
         Route::post('/payment/{honor}/bukti',         [HonorAsesorController::class, 'uploadBukti'])->name('payment.bukti');

@@ -12,6 +12,8 @@ class HonorPayment extends Model
         'tanggal_kwitansi',
         'total',
         'status',
+        'is_historis',
+        'catatan',
         'bukti_transfer_path',
         'bukti_transfer_name',
         'dibayar_at',
@@ -26,6 +28,7 @@ class HonorPayment extends Model
 
     protected $casts = [
         'tanggal_kwitansi'  => 'date',
+        'is_historis'       => 'boolean',
         'dibayar_at'        => 'datetime',
         'dikonfirmasi_at'   => 'datetime',
         'total'             => 'decimal:2',
@@ -145,7 +148,9 @@ class HonorPayment extends Model
      */
     public function getCanResetAttribute(): bool
     {
-        return in_array($this->status, ['sudah_dibayar', 'dikonfirmasi'])
+        // Honor historis diubah lewat form historis, bukan reset
+        return !$this->is_historis
+            && in_array($this->status, ['sudah_dibayar', 'dikonfirmasi'])
             && !is_null($this->bukti_transfer_path);
     }
 

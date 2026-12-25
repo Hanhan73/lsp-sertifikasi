@@ -233,8 +233,37 @@
                                 </div>
                             </div>
  
-                            @elseif($cp->status === 'pending' && !$cp->proof_path)
-                            <small class="text-muted">Menunggu bukti</small>
+                            @elseif($cp->status === 'rejected' || ($cp->status === 'pending' && !$cp->proof_path))
+                            <small class="text-muted d-block mb-1">{{ $cp->status === 'rejected' ? 'Bukti ditolak' : 'Menunggu bukti' }}</small>
+                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalBukti{{ $cp->id }}">
+                                <i class="bi bi-upload"></i> Unggah Bukti
+                            </button>
+
+                            <div class="modal fade text-start" id="modalBukti{{ $cp->id }}" tabindex="-1">
+                                <div class="modal-dialog">
+                                    <form action="{{ route('bendahara.payments.kolektif.angsuran.upload-bukti', $cp) }}"
+                                          method="POST" enctype="multipart/form-data" class="modal-content">
+                                        @csrf
+                                        <div class="modal-header">
+                                            <h6 class="modal-title">Unggah Bukti Angsuran ke-{{ $cp->installment_number }}</h6>
+                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body">
+                                            <div class="alert alert-info small py-2">
+                                                Nominal: <strong>Rp {{ number_format($cp->amount, 0, ',', '.') }}</strong>.
+                                                Setelah diunggah, periksa buktinya lalu tekan <strong>Acc</strong> untuk menerbitkan kwitansi.
+                                            </div>
+                                            <label class="form-label">Bukti transfer dari TUK <span class="text-danger">*</span></label>
+                                            <input type="file" name="proof" class="form-control" accept=".jpg,.jpeg,.png,.pdf" required>
+                                            <div class="form-text">JPG, PNG, atau PDF. Maksimal 5MB.</div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                                            <button type="submit" class="btn btn-primary"><i class="bi bi-upload"></i> Unggah</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
                             @else -
                             @endif
                         </td>
@@ -260,7 +289,7 @@
 <div class="modal fade" id="modalAngsuran" tabindex="-1">
     <div class="modal-dialog">
         <form action="{{ route('bendahara.payments.kolektif.angsuran.store', $invoice) }}"
-              method="POST" class="modal-content">
+              method="POST" enctype="multipart/form-data" class="modal-content">
             @csrf
             <div class="modal-header">
                 <h6 class="modal-title">Tambah Angsuran ke-{{ $jumlahAng + 1 }}</h6>
@@ -286,6 +315,11 @@
                 <div class="mb-3">
                     <label class="form-label">Catatan</label>
                     <textarea name="notes" class="form-control" rows="2"></textarea>
+                </div>
+                <div class="mb-1">
+                    <label class="form-label">Bukti transfer dari TUK <small class="text-muted">(isi kalau TUK sudah membayar)</small></label>
+                    <input type="file" name="proof" class="form-control" accept=".jpg,.jpeg,.png,.pdf">
+                    <div class="form-text">Tanpa bukti, angsuran hanya tercatat sebagai tagihan dan tidak bisa di-Acc atau dibuatkan kwitansi.</div>
                 </div>
             </div>
             <div class="modal-footer">

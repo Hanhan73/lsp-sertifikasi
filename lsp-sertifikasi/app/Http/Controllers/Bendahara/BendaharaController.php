@@ -814,11 +814,13 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
 
     public function kolektifKwitansi(Invoice $invoice, Request $request)
     {
-        $versi             = $request->query('versi', 'kosong');
-        $collectivePayment = $request->has('payment_id')
-            ? CollectivePayment::findOrFail($request->payment_id)
-            : null;
-        abort_if($collectivePayment && (int) $collectivePayment->invoice_id !== (int) $invoice->id, 404);
+        $versi = $request->query('versi', 'kosong');
+        // Kwitansi selalu per angsuran, dan hanya untuk angsuran yang sudah diverifikasi dengan bukti bayar.
+        abort_unless($request->filled('payment_id'), 404);
+        $collectivePayment = CollectivePayment::findOrFail($request->payment_id);
+        abort_if((int) $collectivePayment->invoice_id !== (int) $invoice->id, 404);
+        abort_unless($collectivePayment->status === 'verified' && $collectivePayment->proof_path, 403,
+            'Kwitansi hanya bisa dibuat untuk angsuran yang sudah diverifikasi dan punya bukti pembayaran.');
 
         $pdf      = Pdf::loadView('pdf.kwitansi-kolektif', compact('invoice', 'collectivePayment', 'versi'))
             ->setPaper('A4');
@@ -847,7 +849,8 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
             'amount'   => 'required|numeric|min:1',
             'due_date' => 'nullable|date',
             'notes'    => 'nullable|string',
-        ]);
+            'proof'    => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+        ], self::PESAN_BUKTI);
 
         $count = $invoice->collectivePayments()->count();
 
@@ -860,18 +863,76 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
             return back()->with('error', 'Total angsuran melebihi total invoice.');
         }
 
-        CollectivePayment::create([
-            'invoice_id'         => $invoice->id,
-            'tuk_id'             => $invoice->tuk_id,
-            'installment_number' => $count + 1,
-            'amount'             => $request->amount,
-            'due_date'           => $request->due_date,
-            'notes'              => $request->notes,
-            'status'             => 'pending',
-        ]);
+        $path = $request->hasFile('proof')
+            ? $request->file('proof')->store('collective-payments/' . $invoice->id, 'private')
+            : null;
+
+        try {
+            $payment = CollectivePayment::create([
+                'invoice_id'         => $invoice->id,
+                'tuk_id'             => $invoice->tuk_id,
+                'batch_id'           => $invoice->batch_ids[0] ?? null,
+                'installment_number' => $count + 1,
+                'amount'             => $request->amount,
+                'due_date'           => $request->due_date,
+                'notes'              => $request->notes,
+                'proof_path'         => $path,
+                'proof_uploaded_at'  => $path ? now() : null,
+                'status'             => 'pending',
+            ]);
+        } catch (\Throwable $e) {
+            if ($path) {
+                Storage::disk('private')->delete($path);
+            }
+            return back()->with('error', 'Angsuran TIDAK ditambahkan. ' . $this->alasanGagal($e));
+        }
+
+        if ($path) {
+            \App\Services\AuditLogger::log('angsuran.bukti_bendahara', $payment,
+                'Bendahara mencatat angsuran ke-' . $payment->installment_number . ' invoice ' . $invoice->invoice_number . ' beserta bukti bayar');
+        }
 
         return redirect()->route('bendahara.payments.kolektif.angsuran.index', $invoice)
-            ->with('success', 'Angsuran ke-' . ($count + 1) . ' berhasil ditambahkan.');
+            ->with('success', 'Angsuran ke-' . ($count + 1) . ' berhasil ditambahkan.'
+                . ($path ? ' Bukti sudah diunggah, periksa lalu tekan Acc untuk menerbitkan kwitansi.' : ''));
+    }
+
+    private const PESAN_BUKTI = [
+        'proof.required' => 'File bukti pembayaran wajib diunggah.',
+        'proof.mimes'    => 'Format bukti harus JPG, PNG, atau PDF.',
+        'proof.max'      => 'Ukuran bukti maksimal 5MB.',
+    ];
+
+    /** Bendahara mengunggah bukti bayar dari TUK untuk angsuran yang belum punya bukti / ditolak. */
+    public function kolektifAngsuranUploadBukti(Request $request, CollectivePayment $payment)
+    {
+        abort_if($payment->status === 'verified', 422, 'Angsuran ini sudah terverifikasi.');
+        $request->validate(['proof' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120'], self::PESAN_BUKTI);
+
+        $lama = $payment->proof_path;
+        $path = $request->file('proof')->store('collective-payments/' . $payment->invoice_id, 'private');
+
+        try {
+            $payment->update([
+                'proof_path'        => $path,
+                'proof_uploaded_at' => now(),
+                'status'            => 'pending',
+                'rejection_notes'   => null,
+            ]);
+        } catch (\Throwable $e) {
+            Storage::disk('private')->delete($path);
+            return back()->with('error', 'Bukti TIDAK tersimpan. ' . $this->alasanGagal($e));
+        }
+
+        if ($lama && $lama !== $path) {
+            Storage::disk('private')->delete($lama);
+        }
+
+        \App\Services\AuditLogger::log('angsuran.bukti_bendahara', $payment,
+            'Bendahara mengunggah bukti bayar angsuran ke-' . $payment->installment_number . ' invoice ' . $payment->invoice->invoice_number);
+
+        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $payment->invoice)
+            ->with('success', 'Bukti angsuran ke-' . $payment->installment_number . ' diunggah. Periksa lalu tekan Acc untuk menerbitkan kwitansi.');
     }
 
     public function kolektifAngsuranVerify(Request $request, CollectivePayment $payment)

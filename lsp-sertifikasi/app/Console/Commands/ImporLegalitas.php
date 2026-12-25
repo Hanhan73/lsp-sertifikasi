@@ -52,7 +52,11 @@ class ImporLegalitas extends Command
         $baris  = [];
 
         foreach ($daftar as $d) {
-            $path   = $folder . DIRECTORY_SEPARATOR . $d['file'];
+            // Folder hasil rename (nama baru) atau folder asli yang masih bernomor.
+            $path = $folder . DIRECTORY_SEPARATOR . $d['file'];
+            if (! is_file($path) && is_file($asli = $folder . DIRECTORY_SEPARATOR . $d['asli'])) {
+                $path = $asli;
+            }
             $status = $this->impor($d, $path, $skema, $coba);
             $hitung[$status[0]]++;
             $baris[] = [$status[1], DokumenManajerMutu::JENIS[$d['jenis']]['label'] ?? $d['jenis'], $d['kategori'] ?? '-', $d['tanggal'], Str::limit($d['nama'], 70)];

@@ -84,6 +84,20 @@ class ImporLegalitasTest extends TestCase
         $this->assertSame(78, DokumenManajerMutu::count());
     }
 
+    public function test_folder_asli_bernomor_juga_bisa_diimpor(): void
+    {
+        $this->skema('Pelaksanaan Administrasi Perkantoran');
+        foreach ($this->daftar as $d) {
+            rename($this->folder . '/' . $d['file'], $this->folder . '/' . $d['asli']);
+        }
+
+        $this->artisan('smm:impor-legalitas', ['folder' => $this->folder])->assertExitCode(0);
+
+        $this->assertSame(78, DokumenManajerMutu::count());
+        $akta = DokumenManajerMutu::where('jenis', 'dokumen')->where('nama_dokumen', 'like', 'Akta Pendirian PT%')->firstOrFail();
+        $this->assertSame('Akta Pendirian PT Kompetensi Administrasi Perkantoran No. 30.pdf', $akta->file_name);
+    }
+
     public function test_mode_coba_tidak_menyimpan_apa_pun(): void
     {
         $this->skema('Pelaksanaan Administrasi Perkantoran');

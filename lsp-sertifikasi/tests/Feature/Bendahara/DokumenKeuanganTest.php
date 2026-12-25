@@ -115,7 +115,7 @@ class DokumenKeuanganTest extends TestCase
         $this->assertSame(1, (int) $cp->installment_number);
 
         $cp->update(['proof_path' => 'bukti/x.jpg']);
-        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'reject', 'notes' => 'buram'])
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'reject', 'notes' => 'buram', 'bukti' => \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp->fresh())])
             ->assertRedirect($halaman);
         $this->assertSame('rejected', $cp->fresh()->status);
         $this->get($halaman)->assertOk()->assertSee('buram')->assertSee('Tambah Angsuran ke-2');

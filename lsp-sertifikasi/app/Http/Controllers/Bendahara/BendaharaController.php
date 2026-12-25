@@ -901,6 +901,12 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
                 . ($path ? ' Bukti sudah diunggah, periksa lalu tekan Acc untuk menerbitkan kwitansi.' : ''));
     }
 
+    /** Penanda bukti yang sedang ditampilkan, dikirim ulang saat Acc/Tolak. */
+    public static function tandaBukti(CollectivePayment $cp): string
+    {
+        return hash('sha256', $cp->id . '|' . $cp->proof_path . '|' . $cp->proof_uploaded_at?->toIso8601String());
+    }
+
     private const PESAN_BUKTI = [
         'proof.required' => 'File bukti pembayaran wajib diunggah.',
         'proof.mimes'    => 'Format bukti harus JPG, PNG, atau PDF.',
@@ -945,7 +951,7 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
 
     public function kolektifAngsuranVerify(Request $request, CollectivePayment $payment)
     {
-        $request->validate(['action' => 'required|in:verify,reject', 'notes' => 'nullable|string']);
+        $request->validate(['action' => 'required|in:verify,reject', 'notes' => 'nullable|string', 'bukti' => 'required|string']);
         $verifikasi = $request->action === 'verify';
 
         try {
@@ -957,6 +963,10 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
                 }
                 if (! $cp->proof_path) {
                     throw new \RuntimeException('Belum ada bukti bayar.');
+                }
+                // Bukti bisa diganti TUK/admin selama menunggu: tolak bila bukan bukti yang tadi diperiksa.
+                if (! hash_equals(self::tandaBukti($cp), (string) $request->input('bukti'))) {
+                    throw new \RuntimeException('Bukti bayar sudah diganti sejak halaman dibuka. Muat ulang halaman dan periksa bukti terbaru.');
                 }
                 if ($cp->invoice->status === 'draft') {
                     throw new \RuntimeException('Invoice masih draft. Kirim invoice ke TUK dulu.');
@@ -988,16 +998,23 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
      * Hapus angsuran (mis. data uji coba). Hanya angsuran terakhir supaya penomoran tidak bolong.
      * Angsuran terverifikasi: jurnal pelunasannya ikut dihapus dan invoice "Lunas" kembali "Terkirim".
      */
-    public function kolektifAngsuranHapus(CollectivePayment $payment)
+    public function kolektifAngsuranHapus(Request $request, CollectivePayment $payment)
     {
+        $request->validate(['alasan' => 'nullable|string|max:500']);
+        $alasan = trim((string) $request->input('alasan'));
+
         try {
-            [$nomor, $bukti] = DB::transaction(function () use ($payment) {
+            [$nomor, $bukti] = DB::transaction(function () use ($payment, $alasan) {
                 $cp  = CollectivePayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
                 $inv = Invoice::whereKey($cp->invoice_id)->lockForUpdate()->firstOrFail();
 
                 $terakhir = (int) $inv->collectivePayments()->max('installment_number');
                 if ((int) $cp->installment_number !== $terakhir) {
                     throw new \RuntimeException("Hanya angsuran terakhir (ke-{$terakhir}) yang bisa dihapus. Hapus dari yang paling akhir.");
+                }
+
+                if ($cp->status === 'verified' && $alasan === '') {
+                    throw new \RuntimeException('Angsuran ini sudah terverifikasi. Alasan penghapusan wajib diisi.');
                 }
 
                 $jurnal = \App\Models\JournalEntry::where('ref_type', CollectivePayment::class)->where('ref_id', $cp->id)->pluck('id');
@@ -1014,10 +1031,11 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
                 // Di dalam transaksi: kalau audit gagal dicatat, penghapusan ikut dibatalkan.
                 \App\Services\AuditLogger::logWajib('angsuran.hapus', $inv,
                     "Angsuran ke-{$data['installment_number']} invoice {$inv->invoice_number} dihapus",
-                    ['angsuran_id' => $payment->id, 'angsuran' => $data, 'jurnal_dihapus' => $jurnal->all(),
+                    ['angsuran_id' => $payment->id, 'angsuran' => $data, 'alasan' => $alasan ?: null, 'jurnal_dihapus' => $jurnal->all(),
                      'status_invoice' => [$statusLama, $inv->status]]);
 
-                return [$data['installment_number'], $data['proof_path']];
+                // Bukti angsuran terverifikasi tetap disimpan sebagai bukti keuangan (dirujuk dari audit).
+                return [$data['installment_number'], $data['status'] === 'verified' ? null : $data['proof_path']];
             });
         } catch (\Throwable $e) {
             return back()->with('error', 'Angsuran TIDAK dihapus. ' . $this->alasanGagal($e));

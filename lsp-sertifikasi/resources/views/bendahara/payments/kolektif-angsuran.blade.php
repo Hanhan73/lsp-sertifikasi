@@ -200,6 +200,7 @@
                                       method="POST">
                                     @csrf
                                     <input type="hidden" name="action" value="verify">
+                                    <input type="hidden" name="bukti" value="{{ \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp) }}">
                                     <button type="submit" class="btn btn-sm btn-success"
                                             onclick="return confirm('Verifikasi angsuran ini?')">
                                         <i class="bi bi-check-lg"></i> Acc
@@ -218,6 +219,7 @@
                                           method="POST" class="modal-content">
                                         @csrf
                                         <input type="hidden" name="action" value="reject">
+                                    <input type="hidden" name="bukti" value="{{ \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp) }}">
                                         <div class="modal-header">
                                             <h6 class="modal-title">Tolak Angsuran ke-{{ $cp->installment_number }}</h6>
                                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -271,15 +273,12 @@
                             @if((int) $cp->installment_number === $nomorAkhir)
                             <form action="{{ route('bendahara.payments.kolektif.angsuran.hapus', $cp) }}" method="POST" class="mt-1">
                                 @csrf @method('DELETE')
+                                <input type="hidden" name="alasan" value="">
                                 <button type="submit" class="btn btn-sm btn-link text-danger p-0"
                                         data-ke="{{ $cp->installment_number }}"
                                         data-nominal="{{ number_format($cp->amount, 0, ',', '.') }}"
                                         data-verified="{{ $cp->status === 'verified' ? 1 : 0 }}"
-                                        onclick="return confirm('Hapus angsuran ke-' + this.dataset.ke + ' (Rp ' + this.dataset.nominal + ')?' + (this.dataset.verified === '1' ? '
-
-Angsuran ini SUDAH TERVERIFIKASI: jurnal pelunasannya ikut dihapus dan kwitansinya tidak berlaku lagi.' : '') + '
-
-Tindakan ini tidak bisa dibatalkan.')">
+                                        onclick="return hapusAngsuran(this)">
                                     <i class="bi bi-trash"></i> Hapus
                                 </button>
                             </form>
@@ -384,6 +383,25 @@ Tindakan ini tidak bisa dibatalkan.')">
 
 @push('scripts')
 <script>
+// ── Hapus angsuran (terverifikasi wajib alasan) ─────────────────────────
+function hapusAngsuran(btn) {
+    const d = btn.dataset;
+    let pesan = 'Hapus angsuran ke-' + d.ke + ' (Rp ' + d.nominal + ')?';
+    if (d.verified === '1') {
+        const alasan = prompt(pesan + '
+
+Angsuran ini SUDAH TERVERIFIKASI: jurnal pelunasannya ikut dihapus dan kwitansinya tidak berlaku lagi. File bukti tetap disimpan.
+
+Tulis alasan penghapusan:');
+        if (alasan === null || alasan.trim() === '') return false;
+        btn.form.querySelector('input[name=alasan]').value = alasan.trim();
+        return true;
+    }
+    return confirm(pesan + '
+
+Tindakan ini tidak bisa dibatalkan.');
+}
+
 // ── Zoom bukti bayar ─────────────────────────────────────────────────────
 function bukaZoomBukti(src, label, downloadUrl) {
     document.getElementById('zoomBuktiImg').src            = src;

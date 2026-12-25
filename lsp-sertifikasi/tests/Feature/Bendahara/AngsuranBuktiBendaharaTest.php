@@ -65,7 +65,7 @@ class AngsuranBuktiBendaharaTest extends TestCase
         $cp = $this->invoice->collectivePayments()->first();
         $this->assertNull($cp->proof_path);
 
-        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify'])->assertSessionHas('error');
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify', 'bukti' => \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp->fresh())])->assertSessionHas('error');
         $this->assertSame('pending', $cp->fresh()->status);
         $this->get(route('bendahara.payments.kolektif.angsuran.index', $this->invoice))
             ->assertOk()->assertSee('Unggah Bukti');
@@ -127,7 +127,7 @@ class AngsuranBuktiBendaharaTest extends TestCase
             'proof' => UploadedFile::fake()->image('b.jpg'),
         ])->assertSessionHas('error');
         $this->assertNull($kosong->fresh()->proof_path);
-        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify'])->assertSessionHas('error');
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify', 'bukti' => \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp->fresh())])->assertSessionHas('error');
         $this->assertSame('pending', $cp->fresh()->status);
     }
 
@@ -160,15 +160,35 @@ class AngsuranBuktiBendaharaTest extends TestCase
         $path = UploadedFile::fake()->image('lunas.jpg')->store('collective-payments/' . $this->invoice->id, 'private');
         $cp = $this->angsuran(['amount' => 1000000, 'proof_path' => $path]);
 
-        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify'])->assertSessionHas('success');
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify', 'bukti' => \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp->fresh())])->assertSessionHas('success');
         $this->assertSame('paid', $this->invoice->fresh()->status);
         $this->assertTrue(JournalEntry::existsFor(CollectivePayment::class, $cp->id));
         // verifikasi kedua ditolak (sudah diproses), jurnal tidak dobel
-        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify'])->assertSessionHas('error');
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify', 'bukti' => \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp->fresh())])->assertSessionHas('error');
 
-        $this->delete(route('bendahara.payments.kolektif.angsuran.hapus', $cp))->assertSessionHas('success');
+        $this->delete(route('bendahara.payments.kolektif.angsuran.hapus', $cp))->assertSessionHas('error');
+        $this->assertModelExists($cp);
+        $this->delete(route('bendahara.payments.kolektif.angsuran.hapus', $cp), ['alasan' => 'data uji coba'])->assertSessionHas('success');
         $this->assertModelMissing($cp);
+        Storage::disk('private')->assertExists($path); // bukti keuangan tetap disimpan
+        $this->assertDatabaseHas('audit_logs', ['action' => 'angsuran.hapus']);
         $this->assertFalse(JournalEntry::existsFor(CollectivePayment::class, $cp->id));
         $this->assertSame('sent', $this->invoice->fresh()->status);
+    }
+
+    public function test_acc_ditolak_bila_bukti_diganti_setelah_halaman_dibuka(): void
+    {
+        $this->seed(ChartOfAccountSeeder::class);
+        $cp = $this->angsuran(['proof_path' => 'pertama.jpg', 'proof_uploaded_at' => now()->subHour()]);
+        $tandaLama = \App\Http\Controllers\Bendahara\BendaharaController::tandaBukti($cp);
+        $this->get(route('bendahara.payments.kolektif.angsuran.index', $this->invoice))->assertSee($tandaLama);
+
+        // TUK mengganti bukti saat bendahara masih memeriksa
+        $cp->update(['proof_path' => 'kedua.jpg', 'proof_uploaded_at' => now()]);
+
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify', 'bukti' => $tandaLama])
+            ->assertSessionHas('error');
+        $this->assertSame('pending', $cp->fresh()->status);
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'verify'])->assertSessionHasErrors('bukti');
     }
 }

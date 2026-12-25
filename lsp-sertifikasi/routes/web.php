@@ -1204,7 +1204,7 @@ Route::middleware(['auth', 'role:manajer_mutu'])
             Route::get('/{asesmen}/pdf',   'pdf')->name('pdf')->whereNumber('asesmen');
         });
 
-        // Rekam Asesi (hanya baca): TUK → batch / mandiri → asesi → dokumen
+        // Rekaman Asesmen (hanya baca): TUK → batch / mandiri → asesi → dokumen
         Route::prefix('rekam-asesi')->name('rekam-asesi.')->controller(\App\Http\Controllers\ManajerMutu\RekamAsesiController::class)->group(function () {
             Route::get('/',                          'index')->name('index');
             Route::get('/tuk/{tuk}',                 'tuk')->name('tuk')->whereNumber('tuk');

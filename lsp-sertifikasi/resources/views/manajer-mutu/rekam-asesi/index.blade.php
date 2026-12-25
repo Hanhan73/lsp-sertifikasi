@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Rekam Asesi — SMM')
-@section('page-title', 'Rekam Asesi')
+@section('title', 'Rekaman Asesmen — SMM')
+@section('page-title', 'Rekaman Asesmen')
 
 @section('sidebar')
 @include('manajer-mutu.partials.sidebar')
@@ -8,7 +8,7 @@
 
 @section('content')
 
-@include('manajer-mutu.rekam-asesi._header', ['judul' => 'Rekam Asesi', 'jejak' => []])
+@include('manajer-mutu.rekam-asesi._header', ['judul' => 'Rekaman Asesmen', 'jejak' => []])
 
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body py-3">

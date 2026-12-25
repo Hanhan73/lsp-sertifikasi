@@ -58,12 +58,13 @@ class ImporLegalitasTest extends TestCase
     {
         $this->skema('Staf Administrasi');
         $skema = $this->skema('Pelaksanaan Administrasi Perkantoran');
-        KategoriDokumenMutu::create(['nama' => 'legalitas lembaga']); // sudah ada, beda huruf
+        KategoriDokumenMutu::create(['nama' => 'legalitas']); // sudah ada, beda huruf
 
         $this->artisan('smm:impor-legalitas', ['folder' => $this->folder])->assertExitCode(0);
 
         $this->assertSame(78, DokumenManajerMutu::count());
-        $this->assertSame(1, KategoriDokumenMutu::whereRaw('LOWER(nama) = ?', ['legalitas lembaga'])->count());
+        $this->assertSame(1, KategoriDokumenMutu::whereRaw('LOWER(nama) = ?', ['legalitas'])->count());
+        $this->assertSame(1, KategoriDokumenMutu::count());
 
         $muk = DokumenManajerMutu::where('jenis', 'muk')->get();
         $this->assertCount(4, $muk);

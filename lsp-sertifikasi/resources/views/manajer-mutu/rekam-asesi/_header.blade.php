@@ -1,8 +1,8 @@
-{{-- Judul halaman + jejak posisi Rekam Asesi. $jejak = [label => url|null]. --}}
+{{-- Judul halaman + jejak posisi Rekaman Asesmen. $jejak = [label => url|null]. --}}
 <div class="mb-4">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb small mb-2">
-            <li class="breadcrumb-item"><a href="{{ route('manajer-mutu.rekam-asesi.index') }}">Rekam Asesi</a></li>
+            <li class="breadcrumb-item"><a href="{{ route('manajer-mutu.rekam-asesi.index') }}">Rekaman Asesmen</a></li>
             @foreach($jejak ?? [] as $label => $url)
             <li class="breadcrumb-item {{ $url ? '' : 'active' }}" @if(!$url) aria-current="page" @endif>
                 @if($url)<a href="{{ $url }}">{{ $label }}</a>@else{{ $label }}@endif

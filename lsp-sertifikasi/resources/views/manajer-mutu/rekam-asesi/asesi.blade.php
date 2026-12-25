@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', $judul . ' — Rekam Asesi')
-@section('page-title', 'Rekam Asesi')
+@section('title', $judul . ' — Rekaman Asesmen')
+@section('page-title', 'Rekaman Asesmen')
 
 @section('sidebar')
 @include('manajer-mutu.partials.sidebar')

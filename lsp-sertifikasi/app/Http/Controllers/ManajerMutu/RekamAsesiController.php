@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 use ZipArchive;
 
 /**
- * Rekam Asesi (hanya baca): TUK → batch / mandiri → asesi → dokumen asesmen.
+ * Rekaman Asesmen (hanya baca): TUK → batch / mandiri → asesi → dokumen asesmen.
  * PDF dibuat oleh generator yang sama dengan halaman admin, jadi isinya selalu identik.
  * Asesi simulasi tidak ditampilkan; surveilans ada di Rekap Surveillance.
  */
@@ -145,7 +145,7 @@ class RekamAsesiController extends Controller
         }
         $zip->close();
 
-        $nama = 'Rekam_' . Str::slug((string) $asesmen->full_name, '_') . '.zip';
+        $nama = 'Rekaman_Asesmen_' . Str::slug((string) $asesmen->full_name, '_') . '.zip';
 
         return response()->download($tmp, $nama, ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
     }

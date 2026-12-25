@@ -38,7 +38,7 @@
 
 <a href="{{ route('manajer-mutu.rekam-asesi.index') }}"
     class="nav-link {{ Str::startsWith($route, 'manajer-mutu.rekam-asesi.') ? 'active' : '' }}">
-    <i class="bi bi-person-lines-fill"></i> Rekam Asesi
+    <i class="bi bi-person-lines-fill"></i> Rekaman Asesmen
 </a>
 
 <a href="{{ route('manajer-mutu.surveilans.index') }}"

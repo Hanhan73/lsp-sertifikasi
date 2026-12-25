@@ -69,8 +69,15 @@ class Invoice extends Model
             5 => 'V',  6 => 'VI',  7 => 'VII', 8 => 'VIII',
             9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII',
         ];
-        $month  = (int) now()->format('n');
-        $number = $sequence . '/LSP-KAP/KU.00.01/' . $romans[$month] . '/' . $year;
+        $month   = (int) now()->format('n');
+        $akhiran = '/LSP-KAP/KU.00.01/' . $romans[$month] . '/' . $year;
+
+        // Nomor invoice bisa diedit manual → nomor urut berikutnya mungkin sudah dipakai.
+        // Lewati sampai ketemu yang kosong (invoice_number unique; bentrok = error 500).
+        while (self::where('invoice_number', $sequence . $akhiran)->exists()) {
+            $sequence++;
+        }
+        $number = $sequence . $akhiran;
 
         return [
             'invoice_number'  => $number,

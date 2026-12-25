@@ -32,7 +32,7 @@
                         <div class="d-flex align-items-center gap-2 mb-1">
                             <span class="badge bg-{{ $skema->jenis_badge }} fs-6">{{ $skema->jenis_label }}</span>
                             @if(!$skema->is_active)
-                            <span class="badge bg-secondary">Nonaktif</span>
+                            <span class="badge bg-secondary">Tidak Berlaku</span>
                             @endif
                         </div>
                         <h4 class="fw-bold mb-1">{{ $skema->name }}</h4>

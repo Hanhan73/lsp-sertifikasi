@@ -111,7 +111,7 @@ class TukController extends Controller
             'participants'         => 'required|array|min:1',
             'participants.*.name'  => 'required|string|max:255',
             'participants.*.email' => 'required|string|email',
-            'skema_id'             => 'required|exists:skemas,id',
+            'skema_id'             => ['required', \Illuminate\Validation\Rule::exists('skemas', 'id')->where('is_active', true)],
             'payment_phases'       => 'required|in:single,two_phase',
             'preferred_date'       => 'required|date|after:today',
             'training_flag'        => 'required|boolean',
@@ -855,8 +855,8 @@ class TukController extends Controller
         }
 
         $request->validate([
-            'skema_id' => 'required|exists:skemas,id',
-        ]);
+            'skema_id' => ['required', \Illuminate\Validation\Rule::exists('skemas', 'id')->where('is_active', true)],
+        ], ['skema_id.exists' => 'Skema ini tidak berlaku.']);
 
         $lockedStatuses = ['scheduled', 'pre_assessment_completed', 'assessed', 'certified'];
         if ($asesmens->contains(fn($a) => in_array($a->status, $lockedStatuses))) {

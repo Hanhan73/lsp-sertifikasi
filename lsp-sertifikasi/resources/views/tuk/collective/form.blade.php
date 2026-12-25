@@ -77,7 +77,7 @@
                         <select class="form-select @error('skema_id') is-invalid @enderror" name="skema_id" required>
                             <option value="">Pilih Skema</option>
                             @php
-                            $skemas = \App\Models\Skema::where('is_active', true)->get();
+                            $skemas = \App\Models\Skema::berlaku()->orderBy('name')->get();
                             @endphp
                             @foreach($skemas as $skema)
                             <option value="{{ $skema->id }}" {{ old('skema_id') == $skema->id ? 'selected' : '' }}>

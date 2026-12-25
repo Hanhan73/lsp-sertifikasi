@@ -550,8 +550,8 @@ class AsesmenController extends Controller
     public function changeBatchSkema(Request $request, string $batchId)
     {
         $request->validate([
-            'skema_id' => 'required|exists:skemas,id',
-        ]);
+            'skema_id' => ['required', \Illuminate\Validation\Rule::exists('skemas', 'id')->where('is_active', true)],
+        ], ['skema_id.exists' => 'Skema ini tidak berlaku.']);
 
         $asesmens = Asesmen::where('collective_batch_id', $batchId)->get();
         abort_if($asesmens->isEmpty(), 404, 'Batch tidak ditemukan.');

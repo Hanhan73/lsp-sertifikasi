@@ -50,9 +50,9 @@
                         <td class="text-end">Rp {{ number_format($skema->fee, 0, ',', '.') }}</td>
                         <td class="text-center">
                             @if($skema->is_active)
-                            <span class="badge bg-success">Aktif</span>
+                            <span class="badge bg-success">Berlaku</span>
                             @else
-                            <span class="badge bg-secondary">Nonaktif</span>
+                            <span class="badge bg-secondary">Tidak Berlaku</span>
                             @endif
                         </td>
                         <td>

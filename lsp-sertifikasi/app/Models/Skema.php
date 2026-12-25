@@ -23,6 +23,19 @@ class Skema extends Model
         'is_active'         => 'boolean',
     ];
 
+    /** Status Berlaku / Tidak Berlaku (kolom is_active). Hanya skema berlaku yang bisa dipilih saat pendaftaran. */
+    public const STATUS = [1 => 'Berlaku', 0 => 'Tidak Berlaku'];
+
+    public function scopeBerlaku($query)
+    {
+        return $query->where('is_active', true);
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return self::STATUS[(int) (bool) $this->is_active];
+    }
+
     public function asesmens()
     {
         return $this->hasMany(Asesmen::class);

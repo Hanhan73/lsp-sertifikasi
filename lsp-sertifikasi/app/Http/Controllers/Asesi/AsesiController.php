@@ -95,7 +95,7 @@ class AsesiController extends Controller
         $viewOnly = $asesmen->status !== 'registered' && !$asesmen->biodata_needs_revision;
 
         $tuks = Tuk::where('is_active', true)->get();
-        $skemas = Skema::where('is_active', true)->get();
+        $skemas = Skema::berlaku()->orderBy('name')->get();
 
         // Check if this is collective registration
         $isCollective = $asesmen && $asesmen->is_collective;
@@ -136,7 +136,11 @@ public function storeData(Request $request)
         'budget_source'  => 'required|string',
         'institution'    => 'required|string',
         'tuk_id'         => 'required_if:is_collective,false|nullable|exists:tuks,id',
-        'skema_id'       => 'required|exists:skemas,id',
+        'skema_id'       => ['required', 'exists:skemas,id', function ($attr, $nilai, $gagal) use ($asesmen) {
+            if ((int) $nilai !== (int) $asesmen?->skema_id && ! Skema::berlaku()->whereKey($nilai)->exists()) {
+                $gagal('Skema ini sudah tidak berlaku. Pilih skema lain.');
+            }
+        }],
         'preferred_date' => 'required_if:is_collective,false|nullable|date',
         'photo'          => $photoRule,
         'ktp'            => $ktpRule,

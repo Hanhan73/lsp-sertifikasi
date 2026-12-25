@@ -14,6 +14,8 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class SkemaController extends Controller
 {
+    private const PESAN = ['is_active.required' => 'Pilih status skema: Berlaku atau Tidak Berlaku.'];
+
     public function index()
     {
         $skemas = Skema::withCount('asesmens')->get();
@@ -37,15 +39,15 @@ class SkemaController extends Controller
             'fee'                => 'required|numeric|min:0',
             'tanggal_pengesahan' => 'nullable|date',
             'dokumen_pengesahan' => 'nullable|file|mimes:pdf,doc,docx|max:10240',
-            'is_active'          => 'sometimes|boolean',
-        ]);
+            'is_active'          => 'required|boolean',
+        ], self::PESAN);
 
         [$dokPath, $dokName] = $this->handleDokumenUpload($request);
 
         Skema::create(array_merge($data, [
             'dokumen_pengesahan_path' => $dokPath,
             'dokumen_pengesahan_name' => $dokName,
-            'is_active'               => $request->has('is_active'),
+            'is_active'               => $request->boolean('is_active'),
         ]));
 
         return redirect()->route('admin.skemas')
@@ -75,7 +77,8 @@ class SkemaController extends Controller
             'fee'                => 'required|numeric|min:0',
             'tanggal_pengesahan' => 'nullable|date',
             'dokumen_pengesahan' => 'nullable|file|mimes:pdf,doc,docx|max:10240',
-        ]);
+            'is_active'          => 'required|boolean',
+        ], self::PESAN);
 
         if ($request->hasFile('dokumen_pengesahan')) {
             Storage::disk('public')->delete($skema->dokumen_pengesahan_path ?? '');
@@ -86,7 +89,7 @@ class SkemaController extends Controller
         }
 
         $skema->update(array_merge($data, [
-            'is_active' => $request->has('is_active'),
+            'is_active' => $request->boolean('is_active'),
         ]));
 
         return redirect()->route('admin.skemas.show', $skema)

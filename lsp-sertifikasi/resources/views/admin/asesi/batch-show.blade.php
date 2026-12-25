@@ -640,9 +640,9 @@
                 <div class="mb-2">
                     <label class="form-label fw-semibold">Skema Baru <span class="text-danger">*</span></label>
                     <select id="skema-select" class="form-select">
-                        @foreach($skemas as $skema)
-                        <option value="{{ $skema->id }}" @selected($skema->id === $firstBatch->skema_id)>
-                            {{ $skema->name }}
+                        @foreach($skemas->filter(fn ($s) => $s->is_active || $s->id === $firstBatch->skema_id) as $skema)
+                        <option value="{{ $skema->id }}" @selected($skema->id === $firstBatch->skema_id) @disabled(! $skema->is_active)>
+                            {{ $skema->name }}{{ $skema->is_active ? '' : ' (tidak berlaku)' }}
                         </option>
                         @endforeach
                     </select>

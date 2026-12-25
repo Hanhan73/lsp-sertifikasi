@@ -116,13 +116,16 @@
                         </div>
                     </div>
 
-                    {{-- STATUS --}}
-                    <div class="form-check form-switch mb-4">
-                        <input class="form-check-input" type="checkbox" name="is_active" id="is_active" value="1"
-                            {{ old('is_active', $skema->is_active) ? 'checked' : '' }}>
-                        <label class="form-check-label" for="is_active">
-                            Skema Aktif
-                        </label>
+                    {{-- ── STATUS ── --}}
+                    <div class="mb-4">
+                        <label class="form-label" for="is_active">Status Skema <span class="text-danger">*</span></label>
+                        <select class="form-select @error('is_active') is-invalid @enderror" name="is_active" id="is_active" required style="max-width:280px;">
+                            @foreach(\App\Models\Skema::STATUS as $nilai => $label)
+                            <option value="{{ $nilai }}" @selected((int) old('is_active', (int) $skema->is_active) === $nilai)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <small class="text-muted">Hanya skema <b>Berlaku</b> yang bisa dipilih asesi dan TUK saat pendaftaran. Asesi yang sudah terdaftar tidak terpengaruh.</small>
+                        @error('is_active')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
                     <hr>

@@ -70,6 +70,8 @@ class PendapatanLuarController extends Controller
       public function store(Request $request)
     {
         $modeBaru = $request->filled('coa_baru_kode') && $request->filled('coa_baru_nama');
+        // Bukti: upload file, atau dibuat di sistem (invoice & kwitansi diisi sesudahnya).
+        $buktiSistem = $request->input('sumber_bukti') === 'sistem';
  
         $request->validate([
             'tanggal'       => 'required|date',
@@ -78,7 +80,8 @@ class PendapatanLuarController extends Controller
             'jumlah'        => 'required|integer|min:1',
             // coa_id wajib HANYA kalau tidak mode baru
             'coa_id'        => $modeBaru ? 'nullable' : 'required|integer|exists:chart_of_accounts,id',
-            'bukti'         => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'sumber_bukti'  => 'nullable|in:upload,sistem',
+            'bukti'         => ($buktiSistem ? 'nullable' : 'required') . '|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'catatan'       => 'nullable|string|max:1000',
             'coa_baru_kode' => $modeBaru ? 'required|string|max:20|unique:chart_of_accounts,kode' : 'nullable',
             'coa_baru_nama' => $modeBaru ? 'required|string|max:255' : 'nullable',
@@ -109,7 +112,7 @@ class PendapatanLuarController extends Controller
             }
  
             $file = $request->file('bukti');
-            $path = $file->store('pendapatan-luar/' . now()->format('Y/m'), 'private');
+            $path = $file?->store('pendapatan-luar/' . now()->format('Y/m'), 'private');
  
             $pendapatan = PendapatanLuar::create([
                 'tanggal'    => $request->tanggal,
@@ -118,7 +121,7 @@ class PendapatanLuarController extends Controller
                 'jumlah'     => (int) $request->jumlah,
                 'coa_id'     => $coaId,
                 'bukti_path' => $path,
-                'bukti_name' => $file->getClientOriginalName(),
+                'bukti_name' => $file?->getClientOriginalName(),
                 'catatan'    => $request->catatan,
                 'created_by' => auth()->id(),
             ]);
@@ -126,7 +129,12 @@ class PendapatanLuarController extends Controller
             app(JournalService::class)->jurnalPendapatanLuar($pendapatan->load('coa'));
  
             DB::commit();
- 
+
+            if (! $path) {
+                return redirect()->route('bendahara.pendapatan-luar.invoice.edit', $pendapatan)
+                    ->with('success', 'Pendapatan dicatat dan jurnal dibuat. Sekarang isi data invoice & kwitansi sebagai bukti dokumennya.');
+            }
+
             return redirect()->route('bendahara.pendapatan-luar.index')
                 ->with('success', 'Pendapatan berhasil dicatat dan jurnal telah dibuat.');
         } catch (\Exception $e) {
@@ -172,7 +180,9 @@ class PendapatanLuarController extends Controller
 
         // Ganti bukti kalau ada upload baru
         if ($request->hasFile('bukti')) {
-            Storage::disk('private')->delete($pendapatanLuar->bukti_path);
+            if ($pendapatanLuar->bukti_path) {
+                Storage::disk('private')->delete($pendapatanLuar->bukti_path);
+            }
             $file              = $request->file('bukti');
             $data['bukti_path'] = $file->store('pendapatan-luar/' . now()->format('Y/m'), 'private');
             $data['bukti_name'] = $file->getClientOriginalName();
@@ -193,7 +203,9 @@ class PendapatanLuarController extends Controller
             'Data tidak dapat dihapus karena sudah masuk jurnal keuangan.'
         );
 
-        Storage::disk('private')->delete($pendapatanLuar->bukti_path);
+        if ($pendapatanLuar->bukti_path) {
+            Storage::disk('private')->delete($pendapatanLuar->bukti_path);
+        }
         $pendapatanLuar->delete();
 
         return redirect()->route('bendahara.pendapatan-luar.index')
@@ -203,6 +215,14 @@ class PendapatanLuarController extends Controller
     public function downloadBukti(PendapatanLuar $pendapatanLuar, Request $request)
     {
         $path = $pendapatanLuar->bukti_path;
+
+        // Bukti dibuat di sistem: tampilkan kwitansinya.
+        if (! $path) {
+            abort_unless($pendapatanLuar->punyaInvoice(), 404, 'Belum ada bukti. Upload file atau isi data invoice & kwitansi dulu.');
+
+            return redirect()->route('bendahara.pendapatan-luar.kwitansi.pdf', [$pendapatanLuar, 'versi' => 'berisi', 'preview' => 1]);
+        }
+
         abort_unless($path && Storage::disk('private')->exists($path), 404, 'File tidak ditemukan.');
 
         $ext      = strtolower(pathinfo($path, PATHINFO_EXTENSION));

@@ -40,6 +40,11 @@ class PendapatanLuar extends Model
 
     // ── Invoice & kwitansi ────────────────────────────────────────────────
 
+    public function punyaFileBukti(): bool
+    {
+        return filled($this->bukti_path);
+    }
+
     public function punyaInvoice(): bool
     {
         return filled($this->invoice_nomor) && ! empty($this->invoice_items);

@@ -100,13 +100,26 @@
                         <div class="form-text">Akun baru akan dibuat otomatis dengan tipe Pendapatan.</div>
                     </div>
 
+                    @php $sumberBukti = old('sumber_bukti', 'upload'); @endphp
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Bukti Dokumen <span class="text-danger">*</span></label>
-                        <input type="file" name="bukti"
-                               class="form-control @error('bukti') is-invalid @enderror"
-                               accept=".jpg,.jpeg,.png,.pdf" required>
-                        <div class="form-text">JPG, PNG, atau PDF. Maks 5MB.</div>
-                        @error('bukti')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="btn-group w-100 mb-2" role="group">
+                            <input type="radio" class="btn-check" name="sumber_bukti" id="buktiUpload" value="upload" @checked($sumberBukti !== 'sistem')>
+                            <label class="btn btn-sm btn-outline-secondary" for="buktiUpload"><i class="bi bi-upload me-1"></i>Upload file</label>
+                            <input type="radio" class="btn-check" name="sumber_bukti" id="buktiSistem" value="sistem" @checked($sumberBukti === 'sistem')>
+                            <label class="btn btn-sm btn-outline-secondary" for="buktiSistem"><i class="bi bi-receipt me-1"></i>Buat di sistem</label>
+                        </div>
+                        <div id="panelBuktiUpload" @class(['d-none' => $sumberBukti === 'sistem'])>
+                            <input type="file" name="bukti" id="inputBukti"
+                                   class="form-control @error('bukti') is-invalid @enderror"
+                                   accept=".jpg,.jpeg,.png,.pdf" @required($sumberBukti !== 'sistem')>
+                            <div class="form-text">JPG, PNG, atau PDF. Maks 5MB.</div>
+                            @error('bukti')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                        <div id="panelBuktiSistem" @class(['form-text', 'd-none' => $sumberBukti !== 'sistem'])>
+                            Setelah disimpan, Anda langsung diarahkan ke form <b>invoice & kwitansi</b>.
+                            Kwitansi yang dibuat di sistem menjadi bukti dokumennya. File tetap bisa diupload nanti lewat Edit.
+                        </div>
                     </div>
 
                     <div class="mb-3">
@@ -219,12 +232,21 @@
                                     @endif
                                 </td>
                                 <td class="text-center text-nowrap">
-                                    {{-- Preview bukti --}}
+                                    {{-- Preview bukti: file upload, atau kwitansi buatan sistem --}}
+                                    @if($item->punyaFileBukti() || $item->punyaInvoice())
                                     <a href="{{ route('bendahara.pendapatan-luar.bukti', $item) }}"
                                        target="_blank" class="btn btn-xs btn-outline-secondary"
-                                       style="font-size:.75rem;padding:2px 7px;" title="Lihat bukti">
+                                       style="font-size:.75rem;padding:2px 7px;"
+                                       title="{{ $item->punyaFileBukti() ? 'Lihat bukti' : 'Lihat bukti (kwitansi dari sistem)' }}">
                                         <i class="bi bi-paperclip"></i>
                                     </a>
+                                    @else
+                                    <a href="{{ route('bendahara.pendapatan-luar.invoice.edit', $item) }}"
+                                       class="btn btn-xs btn-outline-warning"
+                                       style="font-size:.75rem;padding:2px 7px;" title="Belum ada bukti — isi invoice & kwitansi atau upload file">
+                                        <i class="bi bi-exclamation-triangle"></i>
+                                    </a>
+                                    @endif
                                     {{-- Invoice & kwitansi --}}
                                     <a href="{{ route('bendahara.pendapatan-luar.invoice.edit', $item) }}"
                                        class="btn btn-xs {{ $item->punyaInvoice() ? 'btn-success' : 'btn-outline-success' }}"
@@ -368,6 +390,16 @@ document.getElementById('selectCoa').addEventListener('change', function () {
     }
 });
  
+// ── Sumber bukti: upload / buat di sistem ───────────────────────────────────
+document.querySelectorAll('input[name="sumber_bukti"]').forEach(r => r.addEventListener('change', () => {
+    const sistem = document.getElementById('buktiSistem').checked;
+    document.getElementById('panelBuktiUpload').classList.toggle('d-none', sistem);
+    document.getElementById('panelBuktiSistem').classList.toggle('d-none', !sistem);
+    const file = document.getElementById('inputBukti');
+    file.required = !sistem;
+    if (sistem) file.value = '';
+}));
+
 document.getElementById('formTambah').addEventListener('submit', function (e) {
     // Konversi jumlah
     const jumlahEl  = document.getElementById('inputJumlah');

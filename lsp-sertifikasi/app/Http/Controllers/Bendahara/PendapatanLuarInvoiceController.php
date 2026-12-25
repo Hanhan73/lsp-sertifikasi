@@ -123,7 +123,7 @@ class PendapatanLuarInvoiceController extends Controller
         $invoice           = $pendapatanLuar->sebagaiInvoice();
         $collectivePayment = null;
         $tanggalKwitansi   = $pendapatanLuar->tanggal;
-        $buktiPath         = $request->boolean('lampiran') ? $pendapatanLuar->bukti_path : null;
+        $buktiPath         = $request->boolean('lampiran') ? ($pendapatanLuar->bukti_path ?: null) : null;
 
         $pdf  = Pdf::loadView('pdf.kwitansi-kolektif', compact('invoice', 'collectivePayment', 'versi', 'tanggalKwitansi', 'buktiPath'))
             ->setPaper('A4');

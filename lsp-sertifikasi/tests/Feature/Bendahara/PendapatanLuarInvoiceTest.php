@@ -133,6 +133,42 @@ class PendapatanLuarInvoiceTest extends TestCase
             ->assertSessionHasErrors('invoice_nomor');
     }
 
+    public function test_bukti_bisa_dibuat_di_sistem_tanpa_upload(): void
+    {
+        Storage::fake('private');
+        $baru = [
+            'tanggal' => '2026-12-21', 'uraian' => 'Uji kompetensi SMK Maju', 'jumlah' => '3000000',
+            'coa_id' => ChartOfAccount::where('kode', '4-001')->value('id'),
+        ];
+
+        // Mode upload tanpa file tetap ditolak.
+        $this->post(route('bendahara.pendapatan-luar.store'), $baru + ['sumber_bukti' => 'upload'])->assertSessionHasErrors('bukti');
+        $this->assertSame(0, PendapatanLuar::count());
+
+        // Mode sistem: tersimpan tanpa file, jurnal dibuat, langsung ke form invoice.
+        $r = $this->post(route('bendahara.pendapatan-luar.store'), $baru + ['sumber_bukti' => 'sistem']);
+        $p = PendapatanLuar::firstOrFail();
+        $r->assertRedirect(route('bendahara.pendapatan-luar.invoice.edit', $p));
+        $this->assertNull($p->bukti_path);
+        $this->assertTrue(\App\Models\JournalEntry::existsFor(PendapatanLuar::class, $p->id));
+
+        $this->get(route('bendahara.pendapatan-luar.bukti', $p))->assertNotFound();
+        $this->get(route('bendahara.pendapatan-luar.index'))->assertOk()->assertSee('Belum ada bukti');
+        $this->get(route('bendahara.pendapatan-luar.invoice.edit', $p))->assertOk()
+            ->assertSee('Bukti dokumen dibuat di sistem')->assertDontSee('Kwitansi + lampiran bukti');
+
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $p), $this->data())->assertSessionHasNoErrors();
+        $this->get(route('bendahara.pendapatan-luar.bukti', $p))
+            ->assertRedirect(route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'berisi', 'preview' => 1]));
+        $this->get(route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'berisi', 'lampiran' => 1]))->assertOk();
+
+        // File tetap bisa diupload belakangan lewat Edit.
+        $this->put(route('bendahara.pendapatan-luar.update', $p), [
+            'uraian' => $p->uraian, 'bukti' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue($p->fresh()->punyaFileBukti());
+    }
+
     public function test_hanya_bendahara(): void
     {
         $p = $this->pendapatan();

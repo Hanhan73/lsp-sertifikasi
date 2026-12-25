@@ -42,9 +42,16 @@
                     <tr><td class="text-muted ps-0">Akun</td><td class="text-end pe-0">{{ $p->coa?->kode }} — {{ $p->coa?->nama }}</td></tr>
                     <tr><td class="text-muted ps-0">Jumlah</td><td class="text-end pe-0 fw-bold fs-6">Rp {{ number_format($p->jumlah, 0, ',', '.') }}</td></tr>
                 </table>
+                @if($p->punyaFileBukti())
                 <a href="{{ route('bendahara.pendapatan-luar.bukti', $p) }}" target="_blank" class="btn btn-sm btn-outline-secondary w-100 mt-2">
-                    <i class="bi bi-paperclip me-1"></i>Lihat bukti dokumen
+                    <i class="bi bi-paperclip me-1"></i>Lihat file bukti yang diupload
                 </a>
+                @else
+                <div class="alert alert-info py-2 small mt-2 mb-0">
+                    <i class="bi bi-receipt me-1"></i>Bukti dokumen dibuat di sistem: <b>kwitansi</b> dari data di samping menjadi buktinya.
+                    @unless($p->punyaInvoice())<br><span class="text-danger">Isi dan simpan data invoice & kwitansi agar buktinya tersedia.</span>@endunless
+                </div>
+                @endif
             </div>
         </div>
 
@@ -78,9 +85,11 @@
                         <a href="{{ route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'kosong']) }}" class="btn btn-sm btn-outline-success">
                             <i class="bi bi-download me-1"></i>Kwitansi kosong (tanpa TTD)
                         </a>
+                        @if($p->punyaFileBukti())
                         <a href="{{ route('bendahara.pendapatan-luar.kwitansi.pdf', [$p, 'versi' => 'berisi', 'lampiran' => 1]) }}" class="btn btn-sm btn-outline-secondary">
                             <i class="bi bi-download me-1"></i>Kwitansi + lampiran bukti
                         </a>
+                        @endif
                     </div>
                 @else
                     <div class="text-muted">Isi dan simpan data di samping, lalu tombol unduh invoice & kwitansi muncul di sini.</div>

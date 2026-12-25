@@ -5,6 +5,7 @@ namespace App\Providers;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Carbon\Carbon;
+use Illuminate\Pagination\Paginator;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,6 +23,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Carbon::setLocale('id');
+
+        // Aplikasi memakai Bootstrap 5; tanpa ini links() memakai gaya Tailwind (panah SVG raksasa).
+        Paginator::useBootstrapFive();
 
         ResetPassword::toMailUsing(function ($notifiable, $token) {
             return (new \Illuminate\Notifications\Messages\MailMessage)

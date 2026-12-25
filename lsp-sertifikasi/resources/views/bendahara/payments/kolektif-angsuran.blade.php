@@ -42,6 +42,7 @@
     $totalLunas  = $collectivePayments->where('status','verified')->sum('amount');
     $sisaTagihan = $invoice->total_amount - $totalLunas;
     $jumlahAng   = $collectivePayments->count();
+    $nomorAkhir  = (int) $collectivePayments->max('installment_number');
     $pct         = $invoice->total_amount > 0 ? min(100, round($totalLunas / $invoice->total_amount * 100)) : 0;
 @endphp
 <div class="card shadow-sm mb-4">
@@ -265,6 +266,23 @@
                                 </div>
                             </div>
                             @else -
+                            @endif
+
+                            @if((int) $cp->installment_number === $nomorAkhir)
+                            <form action="{{ route('bendahara.payments.kolektif.angsuran.hapus', $cp) }}" method="POST" class="mt-1">
+                                @csrf @method('DELETE')
+                                <button type="submit" class="btn btn-sm btn-link text-danger p-0"
+                                        data-ke="{{ $cp->installment_number }}"
+                                        data-nominal="{{ number_format($cp->amount, 0, ',', '.') }}"
+                                        data-verified="{{ $cp->status === 'verified' ? 1 : 0 }}"
+                                        onclick="return confirm('Hapus angsuran ke-' + this.dataset.ke + ' (Rp ' + this.dataset.nominal + ')?' + (this.dataset.verified === '1' ? '
+
+Angsuran ini SUDAH TERVERIFIKASI: jurnal pelunasannya ikut dihapus dan kwitansinya tidak berlaku lagi.' : '') + '
+
+Tindakan ini tidak bisa dibatalkan.')">
+                                    <i class="bi bi-trash"></i> Hapus
+                                </button>
+                            </form>
                             @endif
                         </td>
                     </tr>

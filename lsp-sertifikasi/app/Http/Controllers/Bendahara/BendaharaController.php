@@ -863,6 +863,10 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
             return back()->with('error', 'Total angsuran melebihi total invoice.');
         }
 
+        if ($request->hasFile('proof') && $invoice->status === 'draft') {
+            return back()->with('error', 'Invoice masih draft. Kirim invoice ke TUK dulu sebelum mencatat pembayaran.');
+        }
+
         $path = $request->hasFile('proof')
             ? $request->file('proof')->store('collective-payments/' . $invoice->id, 'private')
             : null;
@@ -906,66 +910,126 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
     /** Bendahara mengunggah bukti bayar dari TUK untuk angsuran yang belum punya bukti / ditolak. */
     public function kolektifAngsuranUploadBukti(Request $request, CollectivePayment $payment)
     {
-        abort_if($payment->status === 'verified', 422, 'Angsuran ini sudah terverifikasi.');
         $request->validate(['proof' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120'], self::PESAN_BUKTI);
-
-        $lama = $payment->proof_path;
         $path = $request->file('proof')->store('collective-payments/' . $payment->invoice_id, 'private');
 
         try {
-            $payment->update([
-                'proof_path'        => $path,
-                'proof_uploaded_at' => now(),
-                'status'            => 'pending',
-                'rejection_notes'   => null,
-            ]);
+            DB::transaction(function () use ($payment, $path) {
+                $cp = CollectivePayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+                if ($cp->invoice->status === 'draft') {
+                    throw new \RuntimeException('Invoice masih draft. Kirim invoice ke TUK dulu.');
+                }
+                if (! ($cp->status === 'rejected' || ($cp->status === 'pending' && ! $cp->proof_path))) {
+                    throw new \RuntimeException('Bukti hanya bisa diunggah untuk angsuran yang belum punya bukti atau yang ditolak.');
+                }
+                $lama = $cp->proof_path;
+                $cp->update([
+                    'proof_path'        => $path,
+                    'proof_uploaded_at' => now(),
+                    'status'            => 'pending',
+                    'rejection_notes'   => null,
+                ]);
+                // Bukti lama tidak dihapus; jejaknya disimpan di audit.
+                \App\Services\AuditLogger::logWajib('angsuran.bukti_bendahara', $cp,
+                    'Bendahara mengunggah bukti bayar angsuran ke-' . $cp->installment_number . ' invoice ' . $cp->invoice->invoice_number,
+                    ['bukti_baru' => $path, 'bukti_lama' => $lama]);
+            });
         } catch (\Throwable $e) {
             Storage::disk('private')->delete($path);
             return back()->with('error', 'Bukti TIDAK tersimpan. ' . $this->alasanGagal($e));
         }
 
-        if ($lama && $lama !== $path) {
-            Storage::disk('private')->delete($lama);
-        }
-
-        \App\Services\AuditLogger::log('angsuran.bukti_bendahara', $payment,
-            'Bendahara mengunggah bukti bayar angsuran ke-' . $payment->installment_number . ' invoice ' . $payment->invoice->invoice_number);
-
-        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $payment->invoice)
+        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $payment->invoice_id)
             ->with('success', 'Bukti angsuran ke-' . $payment->installment_number . ' diunggah. Periksa lalu tekan Acc untuk menerbitkan kwitansi.');
     }
 
     public function kolektifAngsuranVerify(Request $request, CollectivePayment $payment)
     {
         $request->validate(['action' => 'required|in:verify,reject', 'notes' => 'nullable|string']);
-        abort_if($payment->status !== 'pending', 422, 'Sudah diproses.');
-        abort_if(!$payment->proof_path, 422, 'Belum ada bukti bayar.');
+        $verifikasi = $request->action === 'verify';
 
-        if ($request->action === 'verify') {
-            // Status angsuran & jurnal pelunasan disimpan bersama. Jurnal gagal → verifikasi dibatalkan.
-            try {
-                DB::transaction(function () use ($payment) {
-                    $payment->update(['status' => 'verified', 'verified_by' => Auth::id(), 'verified_at' => now()]);
+        try {
+            DB::transaction(function () use ($payment, $verifikasi, $request) {
+                // Dikunci supaya angsuran yang sama tidak diproses dua kali bersamaan.
+                $cp = CollectivePayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+                if ($cp->status !== 'pending') {
+                    throw new \RuntimeException('Angsuran ini sudah diproses.');
+                }
+                if (! $cp->proof_path) {
+                    throw new \RuntimeException('Belum ada bukti bayar.');
+                }
+                if ($cp->invoice->status === 'draft') {
+                    throw new \RuntimeException('Invoice masih draft. Kirim invoice ke TUK dulu.');
+                }
 
-                    if (!\App\Models\JournalEntry::existsFor(CollectivePayment::class, $payment->id)) {
-                        app(JournalService::class)->jurnalPiutangInvoiceLunas($payment->load('invoice'));
-                    }
+                if (! $verifikasi) {
+                    $cp->update(['status' => 'rejected', 'rejection_notes' => $request->notes]);
+                    return;
+                }
 
-                    if ($payment->invoice->isFullyPaid()) {
-                        $payment->invoice->update(['status' => 'paid']);
-                    }
-                });
-            } catch (\Exception $e) {
-                return back()->with('error', 'Angsuran TIDAK diverifikasi. ' . $this->alasanGagal($e));
-            }
-            $msg = 'Angsuran ke-' . $payment->installment_number . ' terverifikasi.';
-        } else {
-            $payment->update(['status' => 'rejected', 'rejection_notes' => $request->notes]);
-            $msg = 'Angsuran ke-' . $payment->installment_number . ' ditolak.';
+                // Status angsuran & jurnal pelunasan disimpan bersama. Jurnal gagal → verifikasi dibatalkan.
+                $cp->update(['status' => 'verified', 'verified_by' => Auth::id(), 'verified_at' => now()]);
+                if (! \App\Models\JournalEntry::existsFor(CollectivePayment::class, $cp->id)) {
+                    app(JournalService::class)->jurnalPiutangInvoiceLunas($cp->load('invoice'));
+                }
+                if ($cp->invoice->isFullyPaid()) {
+                    $cp->invoice->update(['status' => 'paid']);
+                }
+            });
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Angsuran TIDAK ' . ($verifikasi ? 'diverifikasi' : 'ditolak') . '. ' . $this->alasanGagal($e));
         }
 
-        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $payment->invoice)
-            ->with('success', $msg);
+        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $payment->invoice_id)
+            ->with('success', 'Angsuran ke-' . $payment->installment_number . ($verifikasi ? ' terverifikasi.' : ' ditolak.'));
+    }
+
+    /**
+     * Hapus angsuran (mis. data uji coba). Hanya angsuran terakhir supaya penomoran tidak bolong.
+     * Angsuran terverifikasi: jurnal pelunasannya ikut dihapus dan invoice "Lunas" kembali "Terkirim".
+     */
+    public function kolektifAngsuranHapus(CollectivePayment $payment)
+    {
+        try {
+            [$nomor, $bukti] = DB::transaction(function () use ($payment) {
+                $cp  = CollectivePayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+                $inv = Invoice::whereKey($cp->invoice_id)->lockForUpdate()->firstOrFail();
+
+                $terakhir = (int) $inv->collectivePayments()->max('installment_number');
+                if ((int) $cp->installment_number !== $terakhir) {
+                    throw new \RuntimeException("Hanya angsuran terakhir (ke-{$terakhir}) yang bisa dihapus. Hapus dari yang paling akhir.");
+                }
+
+                $jurnal = \App\Models\JournalEntry::where('ref_type', CollectivePayment::class)->where('ref_id', $cp->id)->pluck('id');
+                app(JournalService::class)->hapusJurnal(CollectivePayment::class, $cp->id);
+
+                $data = $cp->only(['installment_number', 'amount', 'due_date', 'status', 'proof_path', 'verified_by', 'verified_at', 'notes']);
+                $cp->delete();
+
+                $statusLama = $inv->status;
+                if ($statusLama === 'paid' && ! $inv->fresh()->isFullyPaid()) {
+                    $inv->update(['status' => 'sent']);
+                }
+
+                // Di dalam transaksi: kalau audit gagal dicatat, penghapusan ikut dibatalkan.
+                \App\Services\AuditLogger::logWajib('angsuran.hapus', $inv,
+                    "Angsuran ke-{$data['installment_number']} invoice {$inv->invoice_number} dihapus",
+                    ['angsuran_id' => $payment->id, 'angsuran' => $data, 'jurnal_dihapus' => $jurnal->all(),
+                     'status_invoice' => [$statusLama, $inv->status]]);
+
+                return [$data['installment_number'], $data['proof_path']];
+            });
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Angsuran TIDAK dihapus. ' . $this->alasanGagal($e));
+        }
+
+        // File bukti dihapus setelah transaksi berhasil.
+        if ($bukti && ! CollectivePayment::where('proof_path', $bukti)->exists()) {
+            Storage::disk('private')->delete($bukti);
+        }
+
+        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $payment->invoice_id)
+            ->with('success', "Angsuran ke-{$nomor} dihapus.");
     }
 
     public function kolektifBuktiBayar(CollectivePayment $payment)

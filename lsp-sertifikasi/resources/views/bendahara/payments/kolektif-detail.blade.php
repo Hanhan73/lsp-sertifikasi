@@ -107,6 +107,19 @@
                     <i class="bi bi-send"></i> Kirim ke TUK
                 </button>
             </form>
+            @php $adaAngsuranDibayar = $collectivePayments->contains(fn ($cp) => $cp->proof_path || $cp->status === 'verified'); @endphp
+            @if(! $adaAngsuranDibayar)
+            <form action="{{ route('bendahara.payments.kolektif.invoice.hapus', $invoice) }}" method="POST" id="formBatalInvoice">
+                @csrf @method('DELETE')
+                <button type="submit" class="btn btn-sm btn-outline-danger"
+                        data-nomor="{{ $invoice->invoice_number }}"
+                        data-batch="{{ implode(', ', $invoice->batch_ids ?? []) }}"
+                        data-angsuran="{{ $collectivePayments->count() }}"
+                        onclick="return confirm('Batalkan invoice ' + this.dataset.nomor + '?\n\nInvoice dihapus dan batch ' + this.dataset.batch + ' kembali menjadi belum dibuat invoice.' + (this.dataset.angsuran > 0 ? '\n' + this.dataset.angsuran + ' angsuran yang belum dibayar juga ikut dihapus.' : '') + '\n\nTindakan ini tidak bisa dibatalkan.')">
+                    <i class="bi bi-x-octagon"></i> Batalkan Invoice
+                </button>
+            </form>
+            @endif
             @endif
             @if($invoice->status === 'sent')
                 @php

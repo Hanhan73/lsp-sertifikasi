@@ -1243,6 +1243,7 @@ Route::middleware(['auth', 'role:bendahara'])->prefix('bendahara')->name('bendah
         Route::put('/kolektif/invoice/{invoice}',           [BendaharaController::class, 'kolektifInvoiceUpdate'])->name('kolektif.invoice.update');
         Route::post('/kolektif/invoice/{invoice}/send',     [BendaharaController::class, 'kolektifInvoiceSend'])->name('kolektif.invoice.send');
         Route::post('/kolektif/invoice/{invoice}/unsend',   [BendaharaController::class, 'kolektifInvoiceUnsend'])->name('kolektif.invoice.unsend');
+        Route::delete('/kolektif/invoice/{invoice}',        [BendaharaController::class, 'kolektifInvoiceHapus'])->name('kolektif.invoice.hapus');
         Route::post('/kolektif/invoice/{invoice}/gabung',   [BendaharaController::class, 'kolektifInvoiceGabung'])->name('kolektif.invoice.gabung');
         Route::post('/kolektif/invoice/{invoice}/sinkron-peserta', [BendaharaController::class, 'kolektifInvoiceSinkronPeserta'])->name('kolektif.invoice.sinkron-peserta');
         Route::get('/kolektif/invoice/{invoice}/pdf',       [BendaharaController::class, 'kolektifInvoicePdf'])->name('kolektif.invoice.pdf');

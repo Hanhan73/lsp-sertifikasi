@@ -756,6 +756,52 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
     }
 }
 
+    /**
+     * Batalkan invoice yang masih draft: invoice dihapus, batch-nya kembali "belum dibuat invoice".
+     * Ikut dihapus: angsuran yang belum ada bukti bayar, dan jurnal yang terkait invoice ini (bila ada).
+     * Ditolak bila sudah ada angsuran dengan bukti bayar atau terverifikasi (uang sudah masuk).
+     */
+    public function kolektifInvoiceHapus(Invoice $invoice)
+    {
+        try {
+            [$nomor, $batchIds, $tukId, $jumlahAngsuran] = DB::transaction(function () use ($invoice) {
+                $inv = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+                if ($inv->status !== 'draft') {
+                    throw new \RuntimeException('Hanya invoice berstatus draft yang bisa dibatalkan. Tarik ke draft dulu bila sudah dikirim.');
+                }
+                $angsuran = $inv->collectivePayments()->lockForUpdate()->get();
+                if ($angsuran->contains(fn ($cp) => $cp->proof_path || $cp->status === 'verified')) {
+                    throw new \RuntimeException('Sudah ada angsuran dengan bukti bayar atau terverifikasi. Selesaikan atau hapus angsuran itu dulu.');
+                }
+
+                // Jurnal yang menunjuk invoice atau angsurannya (seharusnya belum ada saat draft).
+                $entryIds = \App\Models\JournalEntry::where(fn ($q) => $q
+                        ->where(fn ($x) => $x->whereIn('ref_type', [Invoice::class, Invoice::class . '_piutang'])->where('ref_id', $inv->id))
+                        ->orWhere(fn ($x) => $x->where('ref_type', CollectivePayment::class)->whereIn('ref_id', $angsuran->pluck('id'))))
+                    ->pluck('id');
+                \App\Models\JournalEntryLine::whereIn('journal_entry_id', $entryIds)->delete();
+                \App\Models\JournalEntry::whereIn('id', $entryIds)->delete();
+
+                $inv->collectivePayments()->delete();
+                $data = [$inv->invoice_number, $inv->batch_ids ?? [], $inv->tuk_id, $angsuran->count()];
+                $inv->delete();
+
+                return $data;
+            });
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Invoice TIDAK dibatalkan. ' . $this->alasanGagal($e));
+        }
+
+        \App\Services\AuditLogger::log('invoice.batal_draft', null, "Invoice draft {$nomor} dibatalkan (dihapus)", [
+            'invoice_id' => $invoice->id, 'nomor' => $nomor, 'batch_ids' => $batchIds,
+            'tuk_id' => $tukId, 'angsuran_dihapus' => $jumlahAngsuran,
+        ]);
+
+        return redirect()->route('bendahara.payments.kolektif.tuk', $tukId)
+            ->with('success', "Invoice {$nomor} dibatalkan. Batch " . implode(', ', $batchIds) . ' kembali belum dibuat invoice.');
+    }
+
     public function kolektifInvoicePdf(Invoice $invoice)
     {
         $pdf      = Pdf::loadView('pdf.invoice-kolektif', compact('invoice'))->setPaper('A4');

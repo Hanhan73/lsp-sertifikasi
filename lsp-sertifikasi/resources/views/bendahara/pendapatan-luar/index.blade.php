@@ -256,17 +256,21 @@
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     {{-- Hapus --}}
-                                    @if(!$sudahJurnal)
                                     <form action="{{ route('bendahara.pendapatan-luar.destroy', $item) }}"
                                           method="POST" class="d-inline"
-                                          onsubmit="return confirm('Hapus data ini?')">
+                                          data-uraian="{{ $item->uraian }}"
+                                          data-jurnal="{{ $sudahJurnal ? '1' : '0' }}"
+                                          data-invoice="{{ $item->invoice_nomor }}"
+                                          onsubmit="return confirm('Hapus pendapatan &quot;' + this.dataset.uraian + '&quot;?'
+                                              + (this.dataset.jurnal === '1' ? '\n\nJurnalnya ikut dihapus, jadi buku besar dan laporan keuangan ikut berubah.' : '')
+                                              + (this.dataset.invoice ? '\nInvoice & kwitansi ' + this.dataset.invoice + ' juga ikut terhapus.' : '')
+                                              + '\nFile bukti dihapus. Tindakan ini tidak bisa dibatalkan.')">
                                         @csrf @method('DELETE')
                                         <button type="submit" class="btn btn-xs btn-outline-danger"
                                                 style="font-size:.75rem;padding:2px 7px;" title="Hapus">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
-                                    @endif
                                 </td>
                             </tr>
                             @endforeach

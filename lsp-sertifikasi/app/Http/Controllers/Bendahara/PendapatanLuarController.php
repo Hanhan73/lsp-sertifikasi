@@ -203,20 +203,37 @@ class PendapatanLuarController extends Controller
 
     public function destroy(PendapatanLuar $pendapatanLuar)
     {
-        // Tidak boleh hapus kalau sudah ada jurnal
-        abort_if(
-            \App\Models\JournalEntry::existsFor(PendapatanLuar::class, $pendapatanLuar->id),
-            403,
-            'Data tidak dapat dihapus karena sudah masuk jurnal keuangan.'
-        );
+        // Hapus pendapatan beserta jurnalnya (buku besar, neraca, arus kas, laba rugi ikut terkoreksi),
+        // data invoice/kwitansinya, dan file bukti. Jejaknya disimpan di audit log.
+        $p    = $pendapatanLuar;
+        $file = $p->bukti_path;
+        $data = [
+            'id' => $p->id, 'tanggal' => $p->tanggal?->toDateString(), 'uraian' => $p->uraian,
+            'kategori' => $p->kategori, 'jumlah' => $p->jumlah, 'coa_id' => $p->coa_id,
+            'invoice_nomor' => $p->invoice_nomor, 'penerima' => $p->penerima_nama, 'bukti' => $p->bukti_name,
+        ];
 
-        if ($pendapatanLuar->bukti_path) {
-            Storage::disk('private')->delete($pendapatanLuar->bukti_path);
+        try {
+            DB::transaction(function () use ($p, &$data) {
+                $data['jurnal_dihapus'] = \App\Models\JournalEntry::where('ref_type', PendapatanLuar::class)
+                    ->where('ref_id', $p->id)->pluck('nomor')->all();
+                app(JournalService::class)->hapusJurnal(PendapatanLuar::class, $p->id);
+                $p->delete();
+            });
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Pendapatan TIDAK dihapus. ' . $this->alasanGagal($e));
         }
-        $pendapatanLuar->delete();
+
+        if ($file) {
+            Storage::disk('private')->delete($file);
+        }
+        // Dicatat setelah dihapus: subjek sudah tidak ada, jadi semua nilai disimpan di properties.
+        \App\Services\AuditLogger::log('pendapatan_luar.hapus', null, "Hapus pendapatan luar \"{$data['uraian']}\" beserta jurnalnya", $data);
+
+        $jurnal = $data['jurnal_dihapus'] ? ' Jurnal ' . implode(', ', $data['jurnal_dihapus']) . ' ikut dihapus dari buku besar.' : '';
 
         return redirect()->route('bendahara.pendapatan-luar.index')
-            ->with('success', 'Data pendapatan berhasil dihapus.');
+            ->with('success', 'Data pendapatan berhasil dihapus.' . $jurnal);
     }
 
     public function downloadBukti(PendapatanLuar $pendapatanLuar, Request $request)

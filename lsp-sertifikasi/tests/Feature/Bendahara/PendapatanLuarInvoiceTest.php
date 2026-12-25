@@ -169,6 +169,41 @@ class PendapatanLuarInvoiceTest extends TestCase
         $this->assertTrue($p->fresh()->punyaFileBukti());
     }
 
+    public function test_hapus_pendapatan_terjurnal_ikut_menghapus_jurnal_invoice_dan_file(): void
+    {
+        Storage::fake('private');
+        $this->post(route('bendahara.pendapatan-luar.store'), [
+            'tanggal' => '2026-12-21', 'uraian' => 'Sewa ruang "aula"', 'jumlah' => '3000000', 'sumber_bukti' => 'upload',
+            'coa_id' => ChartOfAccount::where('kode', '4-001')->value('id'),
+            'bukti' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $p = PendapatanLuar::firstOrFail();
+        $this->put(route('bendahara.pendapatan-luar.invoice.update', $p), $this->data())->assertSessionHasNoErrors();
+
+        $entry = \App\Models\JournalEntry::where('ref_type', PendapatanLuar::class)->where('ref_id', $p->id)->firstOrFail();
+        $this->assertGreaterThan(0, \App\Models\JournalEntryLine::where('journal_entry_id', $entry->id)->count());
+        Storage::disk('private')->assertExists($p->bukti_path);
+
+        // Tombol hapus kini tampil walau sudah terjurnal.
+        $this->get(route('bendahara.pendapatan-luar.index'))->assertOk()
+            ->assertSee(route('bendahara.pendapatan-luar.destroy', $p))->assertSee('Jurnalnya ikut dihapus');
+
+        $this->delete(route('bendahara.pendapatan-luar.destroy', $p))
+            ->assertRedirect(route('bendahara.pendapatan-luar.index'))
+            ->assertSessionHas('success', fn ($m) => str_contains($m, $entry->nomor));
+
+        $this->assertNull(PendapatanLuar::find($p->id));
+        $this->assertNull(\App\Models\JournalEntry::find($entry->id));
+        $this->assertSame(0, \App\Models\JournalEntryLine::where('journal_entry_id', $entry->id)->count());
+        Storage::disk('private')->assertMissing($p->bukti_path);
+        $this->get(route('bendahara.dokumen.index', ['tab' => 'pendapatan-luar']))->assertOk()->assertDontSee('SMK Harapan Bangsa');
+
+        $log = \App\Models\AuditLog::where('action', 'pendapatan_luar.hapus')->firstOrFail();
+        $this->assertSame(3000000, $log->properties['jumlah']);
+        $this->assertSame([$entry->nomor], $log->properties['jurnal_dihapus']);
+        $this->assertSame('PL-001/LSP-KAP/KU.00.01/XII/2026', $log->properties['invoice_nomor']);
+    }
+
     public function test_hanya_bendahara(): void
     {
         $p = $this->pendapatan();

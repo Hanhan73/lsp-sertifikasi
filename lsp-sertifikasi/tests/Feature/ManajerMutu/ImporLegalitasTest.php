@@ -98,6 +98,19 @@ class ImporLegalitasTest extends TestCase
         $this->assertSame('Akta Pendirian PT Kompetensi Administrasi Perkantoran No. 30.pdf', $akta->file_name);
     }
 
+    public function test_opsi_jenis_hanya_impor_dokumen_tanpa_butuh_skema(): void
+    {
+        // Tidak ada skema sama sekali: tetap jalan karena MUK tidak ikut.
+        $this->artisan('smm:impor-legalitas', ['folder' => $this->folder, '--jenis' => 'dokumen'])
+            ->expectsOutputToContain('54 dokumen baru')
+            ->assertExitCode(0);
+
+        $this->assertSame(54, DokumenManajerMutu::count());
+        $this->assertSame(54, DokumenManajerMutu::where('jenis', 'dokumen')->count());
+
+        $this->artisan('smm:impor-legalitas', ['folder' => $this->folder, '--jenis' => 'dokumen,salah'])->assertExitCode(1);
+    }
+
     public function test_mode_coba_tidak_menyimpan_apa_pun(): void
     {
         $this->skema('Pelaksanaan Administrasi Perkantoran');

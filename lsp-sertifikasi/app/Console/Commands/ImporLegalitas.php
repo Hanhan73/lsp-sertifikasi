@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
  *   php artisan smm:impor-legalitas "storage/app/impor/Legalitas LSP KAP - Impor" --coba   → hanya cek, tidak menyimpan
  *   php artisan smm:impor-legalitas "storage/app/impor/Legalitas LSP KAP - Impor"          → impor
  *   ... --skema=3   → skema untuk dokumen MUK (kalau nama skema tidak bisa ditebak otomatis)
+ *   ... --jenis=dokumen   → hanya jenis tertentu (bisa dipisah koma: dokumen,tuk)
  *
  * Aman dijalankan ulang: dokumen dengan jenis + nama yang sama dilewati. Tidak ada migrasi,
  * tidak ada data yang dihapus atau diubah.
@@ -25,6 +26,7 @@ class ImporLegalitas extends Command
     protected $signature = 'smm:impor-legalitas
                             {folder : Folder berisi PDF hasil rename (relatif ke folder aplikasi atau path lengkap)}
                             {--skema= : ID skema untuk dokumen MUK}
+                            {--jenis= : Hanya jenis ini, pisahkan dengan koma (mis. dokumen)}
                             {--coba : Hanya menampilkan apa yang akan diimpor}';
 
     protected $description = 'Impor PDF legalitas LSP KAP ke direktori Manajer Mutu';
@@ -40,6 +42,14 @@ class ImporLegalitas extends Command
         }
 
         $daftar = require database_path('data/legalitas-lsp-kap.php');
+        if ($jenis = $this->option('jenis')) {
+            $pilih = array_map('trim', explode(',', (string) $jenis));
+            if ($salah = array_diff($pilih, array_keys(DokumenManajerMutu::JENIS))) {
+                $this->error('Jenis tidak dikenal: ' . implode(', ', $salah) . '. Pilihan: ' . implode(', ', array_keys(DokumenManajerMutu::JENIS)));
+                return self::FAILURE;
+            }
+            $daftar = array_values(array_filter($daftar, fn ($d) => in_array($d['jenis'], $pilih, true)));
+        }
         $coba   = (bool) $this->option('coba');
 
         $butuhSkema = collect($daftar)->contains(fn ($d) => $d['jenis'] === 'muk');

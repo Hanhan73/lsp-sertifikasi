@@ -159,7 +159,8 @@ class RekamAsesiController extends Controller
             'apl02'        => $a->apldua !== null,
             'frak01'       => $a->frak01 !== null,
             'frak03'       => $a->frAk03?->isSubmitted() && $a->schedule_id,
-            'frak04'       => $a->frak04 !== null,
+            // Umpan balik & banding baru tampil setelah asesi submit + tanda tangan; draf disembunyikan.
+            'frak04'       => $a->frak04?->status === 'submitted' && filled($a->frak04->ttd_asesi),
             'berita-acara' => $a->schedule?->beritaAcara !== null,
         };
     }
@@ -168,7 +169,7 @@ class RekamAsesiController extends Controller
     public function status(Asesmen $a, string $dokumen): ?string
     {
         $model = match ($dokumen) {
-            'apl01' => $a->aplsatu, 'apl02' => $a->apldua, 'frak01' => $a->frak01, 'frak04' => $a->frak04,
+            'apl01' => $a->aplsatu, 'apl02' => $a->apldua, 'frak01' => $a->frak01,
             default => null,
         };
 

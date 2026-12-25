@@ -5,6 +5,7 @@ namespace Tests\Feature\ManajerMutu;
 use App\Models\AplSatu;
 use App\Models\Asesmen;
 use App\Models\FrAk03UmpanBalik;
+use App\Models\FrAk04;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Surveilans\SurveilansTestHelpers;
@@ -76,6 +77,31 @@ class RekamAsesiTest extends TestCase
         $this->assertTrue($arsip->open($file) === true);
         $this->assertSame(5, $arsip->numFiles);
         $arsip->close();
+    }
+
+    public function test_umpan_balik_dan_banding_draf_tidak_ditampilkan(): void
+    {
+        $a = $this->makeScheduledBatch(1, 'assessed')->first();
+        $umpanBalik = FrAk03UmpanBalik::create(['asesmen_id' => $a->id, 'schedule_id' => $a->schedule_id,
+            'jawaban' => array_fill(0, 10, ['jawaban' => 'ya', 'catatan' => null])]);
+        $banding = FrAk04::create(['asesmen_id' => $a->id, 'nama_asesi' => $a->full_name, 'status' => 'draft']);
+
+        $halaman = route('manajer-mutu.rekam-asesi.batch', [$a->tuk_id, $a->collective_batch_id]);
+        $this->get($halaman)->assertOk()
+            ->assertDontSee(route('manajer-mutu.rekam-asesi.dokumen', [$a, 'frak03']), false)
+            ->assertDontSee(route('manajer-mutu.rekam-asesi.dokumen', [$a, 'frak04']), false);
+        $this->get(route('manajer-mutu.rekam-asesi.dokumen', [$a, 'frak03']))->assertNotFound();
+        $this->get(route('manajer-mutu.rekam-asesi.dokumen', [$a, 'frak04']))->assertNotFound();
+
+        // Status submitted tapi tanpa tanda tangan: tetap disembunyikan.
+        $banding->update(['status' => 'submitted', 'submitted_at' => now()]);
+        $this->get(route('manajer-mutu.rekam-asesi.dokumen', [$a, 'frak04']))->assertNotFound();
+
+        $umpanBalik->update(['submitted_at' => now()]);
+        $banding->update(['ttd_asesi' => base64_encode('ttd'), 'nama_ttd_asesi' => $a->full_name, 'tanggal_ttd_asesi' => now()]);
+        $this->get($halaman)->assertOk()
+            ->assertSee(route('manajer-mutu.rekam-asesi.dokumen', [$a, 'frak03']), false)
+            ->assertSee(route('manajer-mutu.rekam-asesi.dokumen', [$a, 'frak04']), false);
     }
 
     public function test_filter_skema_dan_cari(): void

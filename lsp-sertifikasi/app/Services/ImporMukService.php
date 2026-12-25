@@ -23,7 +23,7 @@ use ZipArchive;
  *         contoh: "Contoh Output TPD/Staf Administrasi/...")
  *
  * Satu folder pembungkus di paling atas (mis. "MUK Skema 2026/") dilewati otomatis.
- * Nomor di depan nama file ("02 FR.APL 01 …") menjadi urutan dan dibuang dari nama dokumen.
+ * Nomor di depan nama file ("02 FR.APL 01 …") dibuang dari nama dokumen.
  * Aman diulang: file dengan nama yang sama di folder yang sama dilewati.
  */
 class ImporMukService
@@ -179,8 +179,7 @@ class ImporMukService
 
                     DokumenManajerMutu::create([
                         'jenis'           => 'muk',
-                        'nama_dokumen'    => $nama['nama'],
-                        'urutan'          => $nama['urutan'],
+                        'nama_dokumen'    => $nama,
                         'muk_folder_id'   => $folder->id,
                         'tanggal_dokumen' => $b['waktu'] > 0 ? date('Y-m-d', $b['waktu']) : now()->toDateString(),
                         'file_path'       => $path,
@@ -215,16 +214,14 @@ class ImporMukService
         return $hasil;
     }
 
-    /** Nama dokumen dari nama file: tanpa ekstensi, nomor di depan jadi urutan. */
-    public function namaDokumen(string $file): array
+    /** Nama dokumen dari nama file: tanpa ekstensi dan tanpa nomor di depan ("02 FR.APL 01" → "FR.APL 01"). */
+    public function namaDokumen(string $file): string
     {
-        $nama   = trim(preg_replace('/\s+/u', ' ', pathinfo($file, PATHINFO_FILENAME)));
-        $urutan = null;
-        if (preg_match('/^(\d{1,4})[\s._\-)]+(.+)$/u', $nama, $m)) {
-            $urutan = (int) $m[1];
-            $nama   = trim($m[2]);
+        $nama = trim(preg_replace('/\s+/u', ' ', pathinfo($file, PATHINFO_FILENAME)));
+        if (preg_match('/^\d{1,4}[\s._\-)]+(.+)$/u', $nama, $m)) {
+            $nama = trim($m[1]);
         }
-        return ['nama' => mb_substr($nama !== '' ? $nama : $file, 0, 255), 'urutan' => $urutan];
+        return mb_substr($nama !== '' ? $nama : $file, 0, 255);
     }
 
     // ── Bantuan ────────────────────────────────────────────────────────

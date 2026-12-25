@@ -63,7 +63,7 @@ class MukController extends Controller
             } elseif ($skema) {
                 $folders = $skema->folders()->withCount('dokumens')->get();
                 $folder  = $folders->firstWhere('id', (int) $request->query('folder')) ?? $folders->first();
-                $dokumens = $folder ? $folder->dokumensUrut()->get() : collect();
+                $dokumens = $folder ? $folder->dokumensUrut() : collect();
             }
         }
 
@@ -209,8 +209,7 @@ class MukController extends Controller
             try {
                 DokumenManajerMutu::create([
                     'jenis'           => 'muk',
-                    'nama_dokumen'    => $nama['nama'],
-                    'urutan'          => $nama['urutan'],
+                    'nama_dokumen'    => $nama,
                     'muk_folder_id'   => $folder->id,
                     'tanggal_dokumen' => now()->toDateString(),
                     'file_path'       => $path,
@@ -234,7 +233,7 @@ class MukController extends Controller
         return $this->ke($folder->skema->tahun, $folder->skema, $folder)->with($baru ? 'success' : 'error', $pesan);
     }
 
-    /** Ubah nama/urutan, atau pindahkan file ke folder lain di tahun yang sama. */
+    /** Ubah nama, atau pindahkan file ke folder lain di tahun yang sama. */
     public function fileUpdate(Request $request, DokumenManajerMutu $dokumen)
     {
         $folderLama = $this->folderFile($dokumen);
@@ -243,13 +242,11 @@ class MukController extends Controller
         $request->merge(['nama_dokumen' => trim(preg_replace('/\s+/u', ' ', (string) $request->input('nama_dokumen')))]);
         $data = $request->validate([
             'nama_dokumen'  => ['required', 'string', 'max:255'],
-            'urutan'        => ['nullable', 'integer', 'min:0', 'max:9999'],
             'muk_folder_id' => ['required', 'integer', Rule::exists('muk_folder', 'id')
                 ->where(fn ($q) => $q->whereIn('muk_skema_id', MukSkema::where('muk_tahun_id', $tahunId)->select('id')))],
         ], [
             'nama_dokumen.required' => 'Nama dokumen wajib diisi.',
             'nama_dokumen.max'      => 'Nama dokumen maksimal 255 karakter.',
-            'urutan.integer'        => 'Urutan harus angka.',
             'muk_folder_id.exists'  => 'Folder tujuan tidak ditemukan di tahun ini.',
         ]);
 

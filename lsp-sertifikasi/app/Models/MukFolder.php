@@ -23,9 +23,14 @@ class MukFolder extends Model
         return $this->hasMany(DokumenManajerMutu::class, 'muk_folder_id');
     }
 
-    /** File berurutan: nomor urut dulu (yang tanpa nomor di akhir), lalu nama. */
-    public function dokumensUrut(): HasMany
+    /**
+     * File urut sesuai nama file aslinya (urutan alami: "2 …" sebelum "10 …"),
+     * jadi nomor di depan nama file tetap menentukan urutan tampilan.
+     */
+    public function dokumensUrut(): \Illuminate\Support\Collection
     {
-        return $this->dokumens()->orderByRaw('urutan IS NULL')->orderBy('urutan')->orderBy('nama_dokumen');
+        return $this->dokumens()->get()
+            ->sortBy(fn ($d) => $d->file_name . ' ' . $d->nama_dokumen, SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 }

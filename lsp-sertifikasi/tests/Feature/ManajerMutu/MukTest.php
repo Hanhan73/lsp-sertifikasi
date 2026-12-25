@@ -165,12 +165,13 @@ class MukTest extends TestCase
         $luar   = $this->folder('Office Manager', 'Lama', $this->tahun(2025));
 
         $this->post(route('manajer-mutu.muk.file.store', $folder), ['files' => [
-            $this->pdf('02 FR.APL 01 Permohonan.pdf'), $this->pdf('Panduan Asesor.pdf'),
-        ]])->assertSessionHas('success', '2 file diunggah ke folder "Metode Portofolio".');
+            $this->pdf('10 FR.IA 01 Ceklis.pdf'), $this->pdf('Panduan Asesor.pdf'), $this->pdf('02 FR.APL 01 Permohonan.pdf'),
+        ]])->assertSessionHas('success', '3 file diunggah ke folder "Metode Portofolio".');
 
-        $docs = $folder->dokumensUrut()->get();
-        $this->assertSame(['FR.APL 01 Permohonan', 'Panduan Asesor'], $docs->pluck('nama_dokumen')->all());
-        $this->assertSame([2, null], $docs->pluck('urutan')->all());
+        // Nomor di depan nama file dibuang dari nama; urutan ikut nama file (alami: 02 sebelum 10), tanpa kolom urutan
+        $docs = $folder->dokumensUrut();
+        $this->assertSame(['FR.APL 01 Permohonan', 'FR.IA 01 Ceklis', 'Panduan Asesor'], $docs->pluck('nama_dokumen')->all());
+        $this->assertSame([null, null, null], $docs->pluck('urutan')->all());
         $dok = $docs->first();
         $this->assertSame('muk', $dok->jenis);
         $this->assertSame('02 FR.APL 01 Permohonan.pdf', $dok->file_name);
@@ -179,7 +180,7 @@ class MukTest extends TestCase
 
         // Nama file sama di folder yang sama dilewati
         $this->post(route('manajer-mutu.muk.file.store', $folder), ['files' => [$this->pdf('Panduan Asesor.pdf')]])->assertSessionHas('error');
-        $this->assertSame(2, $folder->dokumens()->count());
+        $this->assertSame(3, $folder->dokumens()->count());
         // Format terlarang
         $this->post(route('manajer-mutu.muk.file.store', $folder), ['files' => [UploadedFile::fake()->create('x.exe', 1)]])->assertSessionHasErrors('files.0');
 
@@ -189,8 +190,8 @@ class MukTest extends TestCase
         $this->get(route('manajer-mutu.dokumen.download', ['muk', $dok]))->assertOk();
 
         // Pindah folder (tahun sama) boleh, ke tahun lain ditolak
-        $this->put(route('manajer-mutu.muk.file.update', $dok), ['nama_dokumen' => 'APL 01', 'urutan' => 5, 'muk_folder_id' => $lain->id])->assertSessionHasNoErrors();
-        $this->assertSame([$lain->id, 'APL 01', 5], [$dok->fresh()->muk_folder_id, $dok->fresh()->nama_dokumen, $dok->fresh()->urutan]);
+        $this->put(route('manajer-mutu.muk.file.update', $dok), ['nama_dokumen' => 'APL 01', 'muk_folder_id' => $lain->id])->assertSessionHasNoErrors();
+        $this->assertSame([$lain->id, 'APL 01'], [$dok->fresh()->muk_folder_id, $dok->fresh()->nama_dokumen]);
         $this->put(route('manajer-mutu.muk.file.update', $dok), ['nama_dokumen' => 'APL 01', 'muk_folder_id' => $luar->id])->assertSessionHasErrors('muk_folder_id');
 
         // Cari di tahun
@@ -236,7 +237,7 @@ class MukTest extends TestCase
         $this->assertSame(1, $this->hitung($tahun, 'Office Manager', 'Metode Terstruktur'));
 
         $apl = DokumenManajerMutu::where('file_name', '02 FR.APL 01 Permohonan.docx')->firstOrFail();
-        $this->assertSame(['FR.APL 01 Permohonan', 2, $this->mutu->id], [$apl->nama_dokumen, $apl->urutan, $apl->uploaded_by]);
+        $this->assertSame(['FR.APL 01 Permohonan', null, $this->mutu->id], [$apl->nama_dokumen, $apl->urutan, $apl->uploaded_by]);
         Storage::disk('private')->assertExists($apl->file_path);
         $this->assertEmpty(Storage::disk('private')->files('manajer-mutu/impor-muk'), 'ZIP sementara dihapus');
 

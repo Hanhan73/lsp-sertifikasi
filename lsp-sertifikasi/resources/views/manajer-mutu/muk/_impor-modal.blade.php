@@ -29,7 +29,7 @@
                         <span class="text-muted">Folder kelompok seperti <em>Contoh Output TPD</em> otomatis masuk ke tiap skema sebagai folder bernama sama.</span>
                     </li>
                     <li class="mb-1">File yang langsung ada di folder skema (tanpa subfolder) masuk ke folder <strong>Umum</strong>.</li>
-                    <li class="mb-1">Nomor di depan nama file (mis. <code>02 FR.APL 01 …</code>) dipakai sebagai <strong>urutan</strong>, lalu dibuang dari nama dokumen.</li>
+                    <li class="mb-1">Nomor di depan nama file (mis. <code>02 FR.APL 01 …</code>) dibuang dari nama dokumen. File diurutkan sesuai nama filenya, nomor di tabel urut biasa 1, 2, 3, ….</li>
                     <li class="mb-1">Format yang diterima: PDF, Word, Excel, PowerPoint, JPG, PNG; maksimal <strong>20 MB per file</strong>. File lain dilewati dan dilaporkan.</li>
                     <li class="mb-1">Skema dan folder yang namanya sudah ada di tahun tersebut <strong>digabung</strong>, tidak dibuat dobel. File yang namanya sudah ada di folder yang sama dilewati, jadi impor <strong>aman diulang</strong>.</li>
                     <li class="mb-1">

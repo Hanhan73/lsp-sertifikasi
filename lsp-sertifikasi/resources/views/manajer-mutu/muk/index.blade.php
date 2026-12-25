@@ -236,7 +236,7 @@
                         <tbody>
                         @foreach($dokumens as $dok)
                         <tr>
-                            <td class="text-muted">{{ $dok->urutan ?? '–' }}</td>
+                            <td class="text-muted">{{ $loop->iteration }}</td>
                             <td class="fw-semibold" style="min-width:200px;">{{ $dok->nama_dokumen }}</td>
                             <td style="min-width:200px;">
                                 <div class="d-flex align-items-center gap-2">
@@ -254,7 +254,7 @@
                             <td class="text-center text-nowrap">
                                 <button type="button" class="btn btn-sm btn-outline-primary btn-edit-file" title="Edit / pindah folder"
                                     data-url="{{ route('manajer-mutu.muk.file.update', $dok) }}"
-                                    data-nama="{{ $dok->nama_dokumen }}" data-urutan="{{ $dok->urutan }}" data-folder="{{ $dok->muk_folder_id }}">
+                                    data-nama="{{ $dok->nama_dokumen }}" data-folder="{{ $dok->muk_folder_id }}">
                                     <i class="bi bi-pencil"></i>
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-danger btn-hapus" title="Hapus file"
@@ -336,7 +336,7 @@
                 <input type="file" name="files[]" id="inputFiles" class="form-control" multiple required accept="{{ $ekstensiAccept }}">
                 <div class="form-text">
                     Boleh pilih beberapa file sekaligus (maks. {{ $maksUpload }}). PDF, Word, Excel, PowerPoint, JPG, atau PNG, maksimal 20 MB per file.
-                    Nama dokumen diambil dari nama file; nomor di depan nama file ("02 …") dipakai sebagai urutan.
+                    Nama dokumen diambil dari nama file, tanpa nomor di depannya ("02 …").
                 </div>
             </div>
             <div class="modal-footer">
@@ -359,11 +359,7 @@
                 <label class="form-label small fw-semibold" for="editNama">Nama dokumen <span class="text-danger">*</span></label>
                 <input type="text" name="nama_dokumen" id="editNama" class="form-control mb-3" maxlength="255" required>
                 <div class="row g-2">
-                    <div class="col-4">
-                        <label class="form-label small fw-semibold" for="editUrutan">No urut</label>
-                        <input type="number" name="urutan" id="editUrutan" class="form-control" min="0" max="9999">
-                    </div>
-                    <div class="col-8">
+                    <div class="col-12">
                         <label class="form-label small fw-semibold" for="editFolder">Folder</label>
                         <select name="muk_folder_id" id="editFolder" class="form-select" required>
                             @foreach($semuaFolder->groupBy(fn ($f) => $f->skema->nama) as $namaSkema => $isi)
@@ -434,7 +430,6 @@
             const d = bEdit.dataset;
             document.getElementById('formEditFile').action = d.url;
             document.getElementById('editNama').value = d.nama;
-            document.getElementById('editUrutan').value = d.urutan || '';
             document.getElementById('editFolder').value = d.folder;
             modalEdit.show();
             return;

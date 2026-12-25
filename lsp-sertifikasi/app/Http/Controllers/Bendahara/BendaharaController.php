@@ -785,18 +785,21 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
 
                 $inv->collectivePayments()->delete();
                 $data = [$inv->invoice_number, $inv->batch_ids ?? [], $inv->tuk_id, $angsuran->count()];
+                $salinan = $inv->only(['recipient_name', 'items', 'total_amount', 'issued_by', 'issued_at', 'notes']);
                 $inv->delete();
+
+                // Di dalam transaksi: kalau audit gagal dicatat, pembatalan ikut dibatalkan.
+                \App\Services\AuditLogger::logWajib('invoice.batal_draft', null, "Invoice draft {$data[0]} dibatalkan (dihapus)", [
+                    'invoice_id' => $invoice->id, 'nomor' => $data[0], 'batch_ids' => $data[1], 'tuk_id' => $data[2],
+                    'angsuran_dihapus' => $data[3], 'angsuran' => $angsuran->map->only(['installment_number', 'amount', 'due_date', 'status'])->all(),
+                    'jurnal_dihapus' => $entryIds->all(), 'invoice' => $salinan,
+                ]);
 
                 return $data;
             });
         } catch (\Throwable $e) {
             return back()->with('error', 'Invoice TIDAK dibatalkan. ' . $this->alasanGagal($e));
         }
-
-        \App\Services\AuditLogger::log('invoice.batal_draft', null, "Invoice draft {$nomor} dibatalkan (dihapus)", [
-            'invoice_id' => $invoice->id, 'nomor' => $nomor, 'batch_ids' => $batchIds,
-            'tuk_id' => $tukId, 'angsuran_dihapus' => $jumlahAngsuran,
-        ]);
 
         return redirect()->route('bendahara.payments.kolektif.tuk', $tukId)
             ->with('success', "Invoice {$nomor} dibatalkan. Batch " . implode(', ', $batchIds) . ' kembali belum dibuat invoice.');

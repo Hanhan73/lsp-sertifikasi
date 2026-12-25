@@ -15,20 +15,27 @@ class AuditLogger
     public static function log(string $action, ?Model $subject = null, string $description = '', array $properties = []): void
     {
         try {
-            $request = request();
-
-            AuditLog::create([
-                'user_id'         => auth()->id(),
-                'impersonator_id' => session('impersonate_original_id'),
-                'action'          => $action,
-                'subject_type'    => $subject ? $subject->getMorphClass() : null,
-                'subject_id'      => $subject?->getKey(),
-                'description'     => mb_substr($description, 0, 500),
-                'properties'      => $properties ?: null,
-                'ip'              => $request?->ip(),
-            ]);
+            self::logWajib($action, $subject, $description, $properties);
         } catch (\Throwable $e) {
             Log::error("[AuditLogger] gagal mencatat {$action}: " . $e->getMessage());
         }
+    }
+
+    /**
+     * Sama seperti log(), tapi gagal mencatat = exception. Panggil di dalam DB::transaction
+     * untuk aksi yang tidak boleh terjadi tanpa jejak (mis. menghapus data berjurnal).
+     */
+    public static function logWajib(string $action, ?Model $subject = null, string $description = '', array $properties = []): void
+    {
+        AuditLog::create([
+            'user_id'         => auth()->id(),
+            'impersonator_id' => session('impersonate_original_id'),
+            'action'          => $action,
+            'subject_type'    => $subject ? $subject->getMorphClass() : null,
+            'subject_id'      => $subject?->getKey(),
+            'description'     => mb_substr($description, 0, 500),
+            'properties'      => $properties ?: null,
+            'ip'              => request()?->ip(),
+        ]);
     }
 }

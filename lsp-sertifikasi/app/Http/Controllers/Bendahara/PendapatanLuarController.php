@@ -211,24 +211,32 @@ class PendapatanLuarController extends Controller
             'id' => $p->id, 'tanggal' => $p->tanggal?->toDateString(), 'uraian' => $p->uraian,
             'kategori' => $p->kategori, 'jumlah' => $p->jumlah, 'coa_id' => $p->coa_id,
             'invoice_nomor' => $p->invoice_nomor, 'penerima' => $p->penerima_nama, 'bukti' => $p->bukti_name,
+            'invoice_items' => $p->invoice_items, 'catatan' => $p->catatan, 'created_by' => $p->created_by,
         ];
 
         try {
             DB::transaction(function () use ($p, &$data) {
-                $data['jurnal_dihapus'] = \App\Models\JournalEntry::where('ref_type', PendapatanLuar::class)
-                    ->where('ref_id', $p->id)->pluck('nomor')->all();
+                $entries = \App\Models\JournalEntry::where('ref_type', PendapatanLuar::class)->where('ref_id', $p->id)->get();
+                $data['jurnal_dihapus'] = $entries->pluck('nomor')->all();
+                // Salinan baris jurnal, supaya pembukuan yang dihapus tetap bisa direkonstruksi.
+                $data['baris_jurnal'] = \App\Models\JournalEntryLine::whereIn('journal_entry_id', $entries->pluck('id'))
+                    ->get(['journal_entry_id', 'chart_of_account_id', 'debit', 'kredit'])->toArray();
+
                 app(JournalService::class)->hapusJurnal(PendapatanLuar::class, $p->id);
                 $p->delete();
+
+                // Di dalam transaksi: kalau audit gagal dicatat, penghapusan ikut dibatalkan.
+                \App\Services\AuditLogger::logWajib('pendapatan_luar.hapus', null,
+                    "Hapus pendapatan luar \"{$data['uraian']}\" beserta jurnalnya", $data);
             });
         } catch (\Throwable $e) {
             return back()->with('error', 'Pendapatan TIDAK dihapus. ' . $this->alasanGagal($e));
         }
 
+        // File dihapus hanya setelah transaksi berhasil.
         if ($file) {
             Storage::disk('private')->delete($file);
         }
-        // Dicatat setelah dihapus: subjek sudah tidak ada, jadi semua nilai disimpan di properties.
-        \App\Services\AuditLogger::log('pendapatan_luar.hapus', null, "Hapus pendapatan luar \"{$data['uraian']}\" beserta jurnalnya", $data);
 
         $jurnal = $data['jurnal_dihapus'] ? ' Jurnal ' . implode(', ', $data['jurnal_dihapus']) . ' ikut dihapus dari buku besar.' : '';
 

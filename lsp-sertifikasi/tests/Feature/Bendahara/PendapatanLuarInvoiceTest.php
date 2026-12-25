@@ -204,6 +204,20 @@ class PendapatanLuarInvoiceTest extends TestCase
         $this->assertSame('PL-001/LSP-KAP/KU.00.01/XII/2026', $log->properties['invoice_nomor']);
     }
 
+    public function test_hapus_dibatalkan_bila_audit_gagal_dicatat(): void
+    {
+        $p = $this->pendapatan();
+        app(\App\Services\JournalService::class)->jurnalPendapatanLuar($p->load('coa'));
+        \App\Models\AuditLog::creating(fn () => throw new \RuntimeException('Audit log sedang tidak bisa ditulis.'));
+
+        $this->delete(route('bendahara.pendapatan-luar.destroy', $p))
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'TIDAK dihapus'));
+
+        $this->assertNotNull(PendapatanLuar::find($p->id));
+        $this->assertTrue(\App\Models\JournalEntry::existsFor(PendapatanLuar::class, $p->id));
+        Storage::disk('private')->assertExists($p->bukti_path);
+    }
+
     public function test_hanya_bendahara(): void
     {
         $p = $this->pendapatan();

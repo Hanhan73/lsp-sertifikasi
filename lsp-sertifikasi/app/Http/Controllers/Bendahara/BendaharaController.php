@@ -829,6 +829,18 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
         return $pdf->download($filename);
     }
 
+    /** Riwayat angsuran, verifikasi bukti, dan unduh kwitansi satu invoice kolektif. */
+    public function kolektifAngsuran(Invoice $invoice)
+    {
+        $invoice->load('collectivePayments.verifier', 'tuk');
+
+        return view('bendahara.payments.kolektif-angsuran', [
+            'invoice'            => $invoice,
+            'tuk'                => $invoice->tuk,
+            'collectivePayments' => $invoice->collectivePayments,
+        ]);
+    }
+
     public function kolektifAngsuranStore(Request $request, Invoice $invoice)
     {
         $request->validate([
@@ -858,7 +870,7 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
             'status'             => 'pending',
         ]);
 
-        return redirect()->route('bendahara.payments.kolektif.detail', $invoice)
+        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $invoice)
             ->with('success', 'Angsuran ke-' . ($count + 1) . ' berhasil ditambahkan.');
     }
 
@@ -891,7 +903,7 @@ public function kolektifInvoiceUnsend(Invoice $invoice)
             $msg = 'Angsuran ke-' . $payment->installment_number . ' ditolak.';
         }
 
-        return redirect()->route('bendahara.payments.kolektif.detail', $payment->invoice)
+        return redirect()->route('bendahara.payments.kolektif.angsuran.index', $payment->invoice)
             ->with('success', $msg);
     }
 

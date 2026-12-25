@@ -180,7 +180,7 @@
                             <span class="badge bg-{{ $inv->status_badge }}">{{ $inv->status_label }}</span>
                         </td>
                         <td class="text-center">
-                            <small>{{ $ver }}/{{ $total }} lunas</small>
+                            <a href="{{ route('bendahara.payments.kolektif.angsuran.index', $inv) }}" class="small" title="Angsuran & kwitansi">{{ $ver }}/{{ $total }} lunas</a>
                             @if($pending > 0)
                             <br><span class="badge bg-warning text-dark small">{{ $pending }} cek</span>
                             @endif

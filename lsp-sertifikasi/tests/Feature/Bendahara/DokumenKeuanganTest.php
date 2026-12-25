@@ -51,8 +51,15 @@ class DokumenKeuanganTest extends TestCase
             ->assertSee('INV/001/2026')->assertSee(route('bendahara.payments.kolektif.invoice.pdf', $inv));
         $this->get(route('bendahara.dokumen.index', ['q' => 'INV/LAIN']))->assertOk()
             ->assertSee('INV/LAIN/2026')->assertDontSee('INV/001/2026');
+        // tab lama diarahkan ke tab gabungan; tombol Kwitansi membuka halaman angsuran
         $this->get(route('bendahara.dokumen.index', ['tab' => 'kwitansi-kolektif']))->assertOk()
-            ->assertSee('INV/001/2026')->assertSee('Ke-1');
+            ->assertSee('INV/001/2026')->assertSee('1/1 lunas')
+            ->assertSee(route('bendahara.payments.kolektif.angsuran.index', $inv));
+        $this->get(route('bendahara.payments.kolektif.angsuran.index', $inv))->assertOk()
+            ->assertSee('Riwayat Angsuran')->assertSee('ke-1')
+            ->assertSee(route('bendahara.payments.kolektif.invoice.kwitansi', [$inv, 'payment_id' => $inv->collectivePayments()->first()->id, 'versi' => 'berisi']));
+        $this->get(route('bendahara.payments.kolektif.detail', $inv))->assertOk()
+            ->assertDontSee('Riwayat Angsuran')->assertSee(route('bendahara.payments.kolektif.angsuran.index', $inv));
         $this->get(route('bendahara.dokumen.index', ['tab' => 'individu']))->assertOk()
             ->assertSee('Budi Mandiri')->assertSee('Kwitansi');
         $this->get(route('bendahara.dokumen.index', ['tab' => 'honor', 'tahun' => now()->year]))->assertOk()
@@ -74,7 +81,7 @@ class DokumenKeuanganTest extends TestCase
             ->assertSeeInOrder(['INV/B-200', 'INV/A-900']);
         // kolom tak dikenal → urutan bawaan, tidak error
         $this->get(route('bendahara.dokumen.index', ['sort' => 'id; drop', 'arah' => 'x']))->assertOk();
-        foreach (['kwitansi-kolektif' => 'invoice', 'individu' => 'nama', 'honor' => 'asesor'] as $tab => $kolom) {
+        foreach (['kolektif' => 'tuk', 'individu' => 'nama', 'honor' => 'asesor'] as $tab => $kolom) {
             $this->get(route('bendahara.dokumen.index', ['tab' => $tab, 'sort' => $kolom, 'arah' => 'asc']))->assertOk();
         }
     }
@@ -93,6 +100,25 @@ class DokumenKeuanganTest extends TestCase
         $this->actingAs($this->makeUserWithRole('bendahara'))
             ->get(route('bendahara.payments.kolektif.invoice.kwitansi', [$a, 'payment_id' => $cp->id]))
             ->assertNotFound();
+    }
+
+    public function test_tambah_dan_tolak_angsuran_kembali_ke_halaman_angsuran(): void
+    {
+        $batch = $this->makeBatch(1, false);
+        $inv = $this->invoice('INV/ANG/2026', [$batch->first()->collective_batch_id], $batch->first()->tuk_id);
+        $this->actingAs($this->makeUserWithRole('bendahara'));
+        $halaman = route('bendahara.payments.kolektif.angsuran.index', $inv);
+
+        $this->post(route('bendahara.payments.kolektif.angsuran.store', $inv), ['amount' => 400000])
+            ->assertRedirect($halaman);
+        $cp = $inv->collectivePayments()->first();
+        $this->assertSame(1, (int) $cp->installment_number);
+
+        $cp->update(['proof_path' => 'bukti/x.jpg']);
+        $this->post(route('bendahara.payments.kolektif.angsuran.verify', $cp), ['action' => 'reject', 'notes' => 'buram'])
+            ->assertRedirect($halaman);
+        $this->assertSame('rejected', $cp->fresh()->status);
+        $this->get($halaman)->assertOk()->assertSee('buram')->assertSee('Tambah Angsuran ke-2');
     }
 
     public function test_hanya_bendahara(): void

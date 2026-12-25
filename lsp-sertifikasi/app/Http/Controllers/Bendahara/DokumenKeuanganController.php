@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Bendahara;
 use App\Http\Controllers\Controller;
 use App\Models\Asesmen;
 use App\Models\Asesor;
-use App\Models\CollectivePayment;
 use App\Models\HonorPayment;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -20,8 +19,7 @@ use Illuminate\Http\Request;
 class DokumenKeuanganController extends Controller
 {
     public const TAB = [
-        'invoice-kolektif'  => 'Invoice Kolektif',
-        'kwitansi-kolektif' => 'Kwitansi Angsuran Kolektif',
+        'kolektif'          => 'Invoice & Kwitansi Kolektif',
         'individu'          => 'Invoice & Kwitansi Individu',
         'honor'             => 'Kwitansi Honor Asesor',
         'pendapatan-luar'   => 'Pendapatan Luar',
@@ -31,19 +29,12 @@ class DokumenKeuanganController extends Controller
     private function kolomUrut(string $tab): array
     {
         return match ($tab) {
-            'invoice-kolektif' => [
+            'kolektif' => [
                 'tanggal' => 'issued_at',
                 'nomor'   => 'invoice_number',
                 'tuk'     => Tuk::select('name')->whereColumn('tuks.id', 'invoices.tuk_id'),
                 'total'   => 'total_amount',
                 'status'  => 'status',
-            ],
-            'kwitansi-kolektif' => [
-                'tanggal'  => 'verified_at',
-                'invoice'  => Invoice::select('invoice_number')->whereColumn('invoices.id', 'collective_payments.invoice_id'),
-                'angsuran' => 'installment_number',
-                'batch'    => 'batch_id',
-                'nominal'  => 'amount',
             ],
             'individu' => [
                 'tanggal' => 'created_at',
@@ -69,7 +60,10 @@ class DokumenKeuanganController extends Controller
 
     public function index(Request $request)
     {
-        $tab = array_key_exists($request->query('tab'), self::TAB) ? $request->query('tab') : 'invoice-kolektif';
+        // Tab lama (sebelum invoice & kwitansi kolektif digabung) diarahkan ke tab gabungan.
+        $tab = $request->query('tab');
+        $tab = in_array($tab, ['invoice-kolektif', 'kwitansi-kolektif'], true) ? 'kolektif' : $tab;
+        $tab = array_key_exists($tab, self::TAB) ? $tab : 'kolektif';
         $q     = trim((string) $request->query('q', ''));
         $bulan = (int) $request->query('bulan') ?: null;
         $tahun = (int) $request->query('tahun') ?: null;
@@ -79,8 +73,7 @@ class DokumenKeuanganController extends Controller
         $arah  = $request->query('arah') === 'asc' ? 'asc' : 'desc';
 
         [$query, $kolomTanggal] = match ($tab) {
-            'invoice-kolektif'  => [$this->invoiceKolektif($q), 'issued_at'],
-            'kwitansi-kolektif' => [$this->kwitansiKolektif($q), 'verified_at'],
+            'kolektif'          => [$this->invoiceKolektif($q), 'issued_at'],
             'individu'          => [$this->individu($q), 'created_at'],
             'honor'             => [$this->honor($q), 'tanggal_kwitansi'],
             'pendapatan-luar'   => [$this->pendapatanLuar($q), 'invoice_tanggal'],
@@ -94,8 +87,7 @@ class DokumenKeuanganController extends Controller
             ->paginate(25)->withQueryString();
 
         $jumlah = [
-            'invoice-kolektif'  => Invoice::where('batch_ids', 'not like', '%DUMMY-BATCH-%')->count(),
-            'kwitansi-kolektif' => CollectivePayment::where('status', 'verified')->count(),
+            'kolektif'          => Invoice::where('batch_ids', 'not like', '%DUMMY-BATCH-%')->count(),
             'individu'          => Payment::whereHas('asesmen', fn ($a) => $a->bukanDummy())->count(),
             'honor'             => HonorPayment::count(),
             'pendapatan-luar'   => PendapatanLuar::whereNotNull('invoice_nomor')->count(),
@@ -117,17 +109,6 @@ class DokumenKeuanganController extends Controller
                 ->orWhere('recipient_name', 'like', "%{$q}%")
                 ->orWhere('batch_ids', 'like', "%{$q}%")
                 ->orWhereHas('tuk', fn ($t) => $t->where('name', 'like', "%{$q}%"))));
-    }
-
-    private function kwitansiKolektif(string $q)
-    {
-        return CollectivePayment::with(['invoice.tuk'])
-            ->where('status', 'verified')
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x
-                ->where('batch_id', 'like', "%{$q}%")
-                ->orWhereHas('invoice', fn ($i) => $i->where('invoice_number', 'like', "%{$q}%")
-                    ->orWhere('recipient_name', 'like', "%{$q}%")
-                    ->orWhereHas('tuk', fn ($t) => $t->where('name', 'like', "%{$q}%")))));
     }
 
     private function individu(string $q)

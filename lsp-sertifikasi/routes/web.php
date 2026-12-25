@@ -1254,6 +1254,7 @@ Route::middleware(['auth', 'role:bendahara'])->prefix('bendahara')->name('bendah
         Route::post('/kolektif/invoice/{invoice}/sinkron-peserta', [BendaharaController::class, 'kolektifInvoiceSinkronPeserta'])->name('kolektif.invoice.sinkron-peserta');
         Route::get('/kolektif/invoice/{invoice}/pdf',       [BendaharaController::class, 'kolektifInvoicePdf'])->name('kolektif.invoice.pdf');
         Route::get('/kolektif/invoice/{invoice}/kwitansi',  [BendaharaController::class, 'kolektifKwitansi'])->name('kolektif.invoice.kwitansi');
+        Route::get('/kolektif/invoice/{invoice}/angsuran',  [BendaharaController::class, 'kolektifAngsuran'])->name('kolektif.angsuran.index');
         Route::post('/kolektif/invoice/{invoice}/angsuran', [BendaharaController::class, 'kolektifAngsuranStore'])->name('kolektif.angsuran.store');
         Route::post('/kolektif/angsuran/{payment}/verify',  [BendaharaController::class, 'kolektifAngsuranVerify'])->name('kolektif.angsuran.verify');
         Route::get('/kolektif/angsuran/{payment}/bukti',    [BendaharaController::class, 'kolektifBuktiBayar'])->name('kolektif.angsuran.bukti');

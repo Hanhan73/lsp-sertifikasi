@@ -76,14 +76,19 @@
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0">
 
-        @if($tab === 'invoice-kolektif')
+        @if($tab === 'kolektif')
             <thead class="table-light">
                 <tr>{!! $urut('nomor', 'Nomor Invoice') !!}{!! $urut('tanggal', 'Tanggal') !!}{!! $urut('tuk', 'TUK / Penerima') !!}<th>Batch</th>
-                    {!! $urut('total', 'Total', 'text-end') !!}<th class="text-end">Terbayar</th>{!! $urut('status', 'Status') !!}<th class="text-end">Dokumen</th></tr>
+                    {!! $urut('total', 'Total', 'text-end') !!}<th class="text-end">Terbayar</th><th class="text-center">Angsuran</th>{!! $urut('status', 'Status') !!}<th class="text-end">Dokumen</th></tr>
             </thead>
             <tbody>
             @forelse($rows as $inv)
-                @php $terbayar = $inv->collectivePayments->where('status', 'verified')->sum('amount'); @endphp
+                @php
+                    $angsuran = $inv->collectivePayments;
+                    $terbayar = $angsuran->where('status', 'verified')->sum('amount');
+                    $lunas    = $angsuran->where('status', 'verified')->count();
+                    $cek      = $angsuran->where('status', 'pending')->whereNotNull('proof_path')->count();
+                @endphp
                 <tr>
                     <td class="fw-semibold">{{ $inv->invoice_number }}</td>
                     <td>{{ $tgl($inv->issued_at) }}</td>
@@ -91,49 +96,29 @@
                     <td class="small">{{ implode(', ', $inv->batch_ids ?? []) }}</td>
                     <td class="text-end">{{ $rp($inv->total_amount) }}</td>
                     <td class="text-end">{{ $rp($terbayar) }}</td>
+                    <td class="text-center text-nowrap">
+                        <small>{{ $lunas }}/{{ $angsuran->count() }} lunas</small>
+                        @if($cek > 0)
+                        <br><span class="badge bg-warning text-dark">{{ $cek }} cek</span>
+                        @endif
+                    </td>
                     <td><span class="badge bg-{{ $inv->status_badge }}">{{ $inv->status_label }}</span></td>
                     <td class="text-end text-nowrap">
                         <a href="{{ route('bendahara.payments.kolektif.invoice.pdf', $inv) }}" class="btn btn-sm btn-outline-danger" title="Unduh invoice">
                             <i class="bi bi-file-earmark-pdf"></i> Invoice
                         </a>
-                        <a href="{{ route('bendahara.payments.kolektif.detail', $inv) }}" class="btn btn-sm btn-outline-secondary" title="Detail & angsuran">
+                        <a href="{{ route('bendahara.payments.kolektif.angsuran.index', $inv) }}" class="btn btn-sm btn-outline-success" title="Angsuran & kwitansi">
+                            <i class="bi bi-receipt"></i> Kwitansi
+                        </a>
+                        <a href="{{ route('bendahara.payments.kolektif.detail', $inv) }}" class="btn btn-sm btn-outline-secondary" title="Kelola invoice">
                             <i class="bi bi-box-arrow-up-right"></i>
                         </a>
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="text-center text-muted py-4">Belum ada invoice kolektif.</td></tr>
+                <tr><td colspan="9" class="text-center text-muted py-4">Belum ada invoice kolektif.</td></tr>
             @endforelse
             </tbody>
-
-        @elseif($tab === 'kwitansi-kolektif')
-            <thead class="table-light">
-                <tr>{!! $urut('invoice', 'Invoice') !!}{!! $urut('angsuran', 'Angsuran') !!}{!! $urut('tanggal', 'Tanggal Verifikasi') !!}<th>TUK</th>{!! $urut('batch', 'Batch') !!}
-                    {!! $urut('nominal', 'Nominal', 'text-end') !!}<th class="text-end">Kwitansi</th></tr>
-            </thead>
-            <tbody>
-            @forelse($rows as $cp)
-                <tr>
-                    <td class="fw-semibold">{{ $cp->invoice?->invoice_number ?? '-' }}</td>
-                    <td>Ke-{{ $cp->installment_number }}</td>
-                    <td>{{ $tgl($cp->verified_at) }}</td>
-                    <td>{{ $cp->invoice?->tuk?->name ?? '-' }}</td>
-                    <td class="small">{{ $cp->batch_id ?? '-' }}</td>
-                    <td class="text-end">{{ $rp($cp->amount) }}</td>
-                    <td class="text-end text-nowrap">
-                        @if($cp->invoice)
-                        <a href="{{ route('bendahara.payments.kolektif.invoice.kwitansi', [$cp->invoice, 'payment_id' => $cp->id, 'versi' => 'berisi']) }}"
-                           class="btn btn-sm btn-outline-success"><i class="bi bi-receipt"></i> Berisi</a>
-                        <a href="{{ route('bendahara.payments.kolektif.invoice.kwitansi', [$cp->invoice, 'payment_id' => $cp->id, 'versi' => 'kosong']) }}"
-                           class="btn btn-sm btn-outline-secondary">Kosong</a>
-                        @endif
-                    </td>
-                </tr>
-            @empty
-                <tr><td colspan="7" class="text-center text-muted py-4">Belum ada angsuran kolektif yang terverifikasi.</td></tr>
-            @endforelse
-            </tbody>
-
         @elseif($tab === 'individu')
             <thead class="table-light">
                 <tr>{!! $urut('nama', 'Asesi') !!}<th>Skema</th><th>TUK</th>{!! $urut('tanggal', 'Tanggal') !!}

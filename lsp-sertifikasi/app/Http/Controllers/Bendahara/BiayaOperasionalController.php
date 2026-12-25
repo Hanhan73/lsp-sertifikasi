@@ -186,6 +186,30 @@ class BiayaOperasionalController extends Controller
             ->with('success', "Biaya operasional {$nomor} beserta jurnalnya berhasil dihapus.");
     }
 
+    /**
+     * Tampilkan file bukti lewat aplikasi (tanpa storage:link / URL langsung).
+     * $jenis: transaksi | kegiatan. ?download=1 untuk mengunduh.
+     */
+    public function bukti(Request $request, BiayaOperasional $biayaOperasional, string $jenis)
+    {
+        $path = match ($jenis) {
+            'transaksi' => $biayaOperasional->bukti_transaksi,
+            'kegiatan'  => $biayaOperasional->bukti_kegiatan,
+            default     => null,
+        };
+        abort_unless($path, 404, 'Bukti belum diupload.');
+
+        // File disimpan di disk "public"; data lama mungkin di public_html/storage.
+        $disk = collect(['public', 'public_html'])->first(fn ($d) => rescue(fn () => Storage::disk($d)->exists($path), false, false));
+        abort_unless($disk, 404, 'File bukti tidak ditemukan di server.');
+
+        $nama = $biayaOperasional->nomor . '-' . $jenis . '.' . pathinfo($path, PATHINFO_EXTENSION);
+
+        return $request->boolean('download')
+            ? Storage::disk($disk)->download($path, $nama)
+            : Storage::disk($disk)->response($path, $nama);
+    }
+
     /** Nilai penting untuk audit log */
     private function ringkas(BiayaOperasional $b): array
     {

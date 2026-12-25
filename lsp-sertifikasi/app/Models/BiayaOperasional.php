@@ -58,12 +58,12 @@ class BiayaOperasional extends Model
     }
 
     /**
-     * URL bukti transaksi (public_html disk)
+     * URL bukti transaksi, dilayani aplikasi (tanpa storage:link)
      */
     public function getBuktiTransaksiUrlAttribute(): ?string
     {
         if (!$this->bukti_transaksi) return null;
-        return asset('storage/' . $this->bukti_transaksi);
+        return route('biaya-operasional.bukti', [$this, 'transaksi']);
     }
 
     /** Bukti transaksi boleh gambar atau PDF; PDF ditampilkan sebagai ikon, bukan <img>. */
@@ -74,12 +74,12 @@ class BiayaOperasional extends Model
     }
 
     /**
-     * URL bukti kegiatan (public_html disk)
+     * URL bukti kegiatan, dilayani aplikasi (tanpa storage:link)
      */
     public function getBuktiKegiatanUrlAttribute(): ?string
     {
         if (!$this->bukti_kegiatan) return null;
-        return asset('storage/' . $this->bukti_kegiatan);
+        return route('biaya-operasional.bukti', [$this, 'kegiatan']);
     }
 
     public function asesor(): BelongsTo

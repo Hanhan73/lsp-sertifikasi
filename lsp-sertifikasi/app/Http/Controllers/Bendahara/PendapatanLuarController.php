@@ -94,6 +94,7 @@ class PendapatanLuarController extends Controller
             'coa_baru_nama.required'=> 'Nama akun baru wajib diisi.',
         ]);
  
+        $path = null;
         DB::beginTransaction();
         try {
             $coaId = (int) $request->coa_id;
@@ -139,6 +140,12 @@ class PendapatanLuarController extends Controller
                 ->with('success', 'Pendapatan berhasil dicatat dan jurnal telah dibuat.');
         } catch (\Exception $e) {
             DB::rollBack();
+            // Kolom bukti masih wajib di database = migration "bukti boleh kosong" belum dijalankan.
+            if (! $path && str_contains($e->getMessage(), 'bukti_path')) {
+                return back()->withInput()->with('error', 'Pendapatan TIDAK disimpan. Pilihan "Buat di sistem" belum aktif di server '
+                    . '(migration terbaru belum dijalankan). Pilih "Upload file" dulu, atau minta admin menjalankan php artisan migrate.');
+            }
+
             return back()->withInput()->with('error', 'Pendapatan TIDAK disimpan. ' . $this->alasanGagal($e));
         }
     }

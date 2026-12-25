@@ -13,9 +13,6 @@
     <i class="bi bi-arrow-left me-1"></i>Kembali ke Pendapatan Luar
 </a>
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">{{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-@endif
 @if($errors->any())
 <div class="alert alert-danger">
     <div class="fw-semibold mb-1">Data belum bisa disimpan:</div>

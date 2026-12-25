@@ -84,4 +84,27 @@ class BiayaOperasionalBuktiTest extends TestCase
                 'bukti_kegiatan' => UploadedFile::fake()->create('kegiatan.pdf', 50, 'application/pdf'),
             ]))->assertSessionHasErrors('bukti_kegiatan');
     }
+
+    public function test_bukti_dibuka_lewat_aplikasi_tanpa_storage_link(): void
+    {
+        $bendahara = $this->makeUserWithRole('bendahara');
+        $this->actingAs($bendahara)->post(route('bendahara.biaya-operasional.store'), $this->payload([
+            'bukti_transaksi' => UploadedFile::fake()->create('transfer.pdf', 20, 'application/pdf'),
+            'bukti_kegiatan'  => UploadedFile::fake()->image('kegiatan.jpg'),
+        ]))->assertSessionHasNoErrors();
+        $biaya = BiayaOperasional::firstOrFail();
+
+        $this->assertSame(route('biaya-operasional.bukti', [$biaya, 'transaksi']), $biaya->bukti_transaksi_url);
+        $this->assertStringNotContainsString('/storage/', $biaya->bukti_kegiatan_url);
+
+        $this->get($biaya->bukti_transaksi_url)->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get($biaya->bukti_kegiatan_url)->assertOk();
+        $this->get($biaya->bukti_transaksi_url . '?download=1')->assertOk()->assertDownload();
+
+        $this->actingAs($this->makeUserWithRole('direktur'))->get($biaya->bukti_kegiatan_url)->assertOk();
+        $this->actingAs($this->makeUserWithRole('asesi'))->get($biaya->bukti_kegiatan_url)->assertForbidden();
+
+        Storage::disk('public')->delete($biaya->bukti_transaksi);
+        $this->actingAs($bendahara)->get($biaya->bukti_transaksi_url)->assertNotFound();
+    }
 }

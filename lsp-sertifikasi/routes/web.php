@@ -896,6 +896,12 @@ Route::put('/profile/asesor-data', [ProfileController::class, 'updateAsesorData'
     ->name('profile.update-asesor-data')
     ->middleware('role:asesor');
 
+// Bukti biaya operasional: dibuka lewat aplikasi (tanpa storage:link), untuk bendahara & direktur.
+Route::middleware(['auth', 'role:bendahara,direktur'])
+    ->get('/biaya-operasional/{biayaOperasional}/bukti/{jenis}', [\App\Http\Controllers\Bendahara\BiayaOperasionalController::class, 'bukti'])
+    ->whereIn('jenis', ['transaksi', 'kegiatan'])
+    ->name('biaya-operasional.bukti');
+
 // ── Routes Direktur ─────────────────────────────────────────
 Route::prefix('direktur')
     ->name('direktur.')
